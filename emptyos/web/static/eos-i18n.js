@@ -15,6 +15,13 @@
 (function () {
   "use strict";
 
+  // The server injects this file into every page and eos.js loads it too, as
+  // a fallback for a stale cached eos.js. Only the first copy may run, or the
+  // page is collected, translated and observed twice (two notices, double
+  // batches: UI audit 2026-11-28).
+  if (window.__eosI18nStarted) return;
+  window.__eosI18nStarted = true;
+
   var ATTRS = ["placeholder", "title", "aria-label", "alt"];
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, CODE: 1, PRE: 1, TEXTAREA: 1, NOSCRIPT: 1, KBD: 1, SAMP: 1 };
   var LANG = "en";
@@ -134,7 +141,15 @@
       "border:2px solid var(--border,rgba(127,127,127,.3));" +
       "border-top-color:var(--accent,#6ea8fe);display:inline-block;" +
       "animation:eos-i18n-spin .7s linear infinite}" +
-      "@media (prefers-reduced-motion:reduce){.eos-i18n-indicator .dot{animation:none}}";
+      "@media (prefers-reduced-motion:reduce){.eos-i18n-indicator .dot{animation:none}}" +
+      ".eos-i18n-notice{position:fixed;left:14px;bottom:56px;z-index:99999;max-width:calc(100vw - 28px);" +
+      "box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:7px 8px 7px 12px;border-radius:999px;" +
+      "background:var(--bg-card,#1f2430);color:var(--text,#e8e8e8);" +
+      "border:1px solid color-mix(in srgb,var(--warning,#d49a27) 55%,var(--border,rgba(127,127,127,.25)));" +
+      "font:500 12px/1.3 system-ui,-apple-system,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.28)}" +
+      ".eos-i18n-notice button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;" +
+      "padding:2px 6px;border-radius:999px;opacity:.75}" +
+      ".eos-i18n-notice button:hover{opacity:1}";
     document.head.appendChild(st);
   }
 
@@ -163,6 +178,47 @@
     setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);
     }, 250);
+  }
+
+  // Said in the page's language without the translator, since the translator
+  // is what failed: a hand-written line for the languages with one, English
+  // for the rest. [message, dismiss label].
+  var UNAVAILABLE = {
+    zh: ["翻译暂不可用，部分内容显示英文原文", "关闭"],
+    "zh-Hant": ["翻譯暫不可用，部分內容顯示英文原文", "關閉"],
+    ja: ["翻訳を利用できません。一部は英語のまま表示しています", "閉じる"],
+  };
+  var _notice = null;
+  var _noticeDismissed = false;
+
+  // A batch that comes back untranslated used to leave the English in place
+  // with no word about it, which reads as a half-translated product rather
+  // than a translator that is down (UI audit 2026-11-28). One notice a page,
+  // gone again once a later batch translates; a dismissed one stays away.
+  function showUnavailable() {
+    if (_notice || _noticeDismissed || !document.body) return;
+    _ensureSpinnerStyle();
+    var words = UNAVAILABLE[LANG] || ["Translation is unavailable; some text is shown in English.", "Dismiss"];
+    var el = document.createElement("div");
+    el.className = "eos-i18n-notice";
+    el.setAttribute("data-i18n", "skip");
+    el.setAttribute("role", "status");
+    var msg = document.createElement("span");
+    msg.textContent = words[0];
+    var close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "\u2715";
+    close.setAttribute("aria-label", words[1]);
+    close.addEventListener("click", function () { _noticeDismissed = true; hideUnavailable(); });
+    el.appendChild(msg);
+    el.appendChild(close);
+    document.body.appendChild(el);
+    _notice = el;
+  }
+
+  function hideUnavailable() {
+    if (_notice) _notice.remove();
+    _notice = null;
   }
 
   function flush() {
@@ -195,9 +251,13 @@
       body: JSON.stringify({ lang: LANG, strings: strings }),
     })
       .then(function (r) {
-        return r.ok ? r.json() : null;
+        // A server error means the translator broke; a 4xx (a lapsed session,
+        // a refused body) is not a translation failure and says nothing.
+        return r.ok ? r.json() : (r.status >= 500 ? { unavailable: true } : null);
       })
       .then(function (data) {
+        if (data && data.unavailable) showUnavailable();
+        else if (data) hideUnavailable();
         var map = (data && data.translations) || {};
         batch.forEach(function (item) {
           var dst = map[item.src];
@@ -209,7 +269,9 @@
           }
         });
       })
-      .catch(function () {})
+      .catch(function () {
+        showUnavailable();
+      })
       .finally(function () {
         _busy = false;
         hideSpinner();

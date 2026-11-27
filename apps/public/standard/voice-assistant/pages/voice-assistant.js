@@ -203,6 +203,28 @@
         return `<div class="aura-card-task-row ${cls}"><span>${escAura(r.text)}</span>${tag}</div>`;
       }).join('');
     },
+    // Rows of text, optionally links. There was no renderer here, so rooms'
+    // list cards were dropped with only a console warning (UI audit
+    // 2026-11-28). Reads the hub plain-list row keys (title/label/name,
+    // subtitle/sub, href) plus `text`, which the rooms intents send. Only an
+    // in-app path becomes a link: `//host`, `/\host` and a path carrying a
+    // control character (which the URL parser strips, so `/<tab>/host`
+    // becomes `//host`) stay plain text, as in the hub's safeUrl.
+    'plain-list': function(data) {
+      const rows = Array.isArray(data) ? data : [];
+      if (!rows.length) return '<div class="aura-card-stat-label">Nothing to show.</div>';
+      return rows.map(r => {
+        r = (r && typeof r === 'object') ? r : { text: r };
+        const main = r.title || r.label || r.name || r.text || '';
+        const sub = r.subtitle || r.sub || '';
+        const href = typeof r.href === 'string' && /^\/(?![\/\\])/.test(r.href)
+          && !/[\x00-\x20\\]/.test(r.href) ? r.href : '';
+        const body = `<span>${escAura(main)}</span>${sub ? `<span class="aura-card-task-tag">${escAura(sub)}</span>` : ''}`;
+        return href
+          ? `<a class="aura-card-task-row aura-card-list-link" href="${escAura(href)}">${body}</a>`
+          : `<div class="aura-card-task-row">${body}</div>`;
+      }).join('');
+    },
     'memory-list': function(data) {
       const rows = Array.isArray(data) ? data : [];
       if (!rows.length) return '<div class="aura-card-stat-label">Nothing remembered.</div>';

@@ -192,6 +192,7 @@
 
 /* ── void-dark — pure black, minimal ── */
 .theme-void-dark {
+  color-scheme: dark;  /* native controls (file, date, scrollbars) follow the theme */
   --app-icon-accent-2: #55c2d9;
   --bg: #08080f; --bg-surface: #0c0c14;
   --bg-card: rgba(255,255,255,0.025); --bg-card-hover: rgba(255,255,255,0.05);
@@ -207,6 +208,7 @@
 
 /* ── warm-dark — amber lantern ── */
 .theme-warm-dark {
+  color-scheme: dark;  /* native controls (file, date, scrollbars) follow the theme */
   --app-icon-accent-2: #d9806f;
   --bg: #151520; --bg-surface: #1a1a28;
   --bg-card: rgba(232,197,71,0.03); --bg-card-hover: rgba(232,197,71,0.06);
@@ -221,6 +223,7 @@
 
 /* ── nord — arctic twilight ── */
 .theme-nord {
+  color-scheme: dark;  /* native controls (file, date, scrollbars) follow the theme */
   --app-icon-accent-2: #d08770;
   --bg: #242933; --bg-surface: #2a303c;
   --bg-card: rgba(59,66,82,0.5); --bg-card-hover: rgba(59,66,82,0.7);
@@ -248,6 +251,7 @@
    amber warning — acceptable because status colour never appears alone; it
    appears as a chip on its own tint, next to a label saying what it means. */
 .theme-forest {
+  color-scheme: dark;  /* native controls (file, date, scrollbars) follow the theme */
   --app-icon-accent-2: #d2a85a;
   --bg: #0e1712; --bg-surface: #131e18;
   --bg-card: rgba(179,201,182,0.035); --bg-card-hover: rgba(179,201,182,0.07);
@@ -267,6 +271,7 @@
    late rather than as arctic daylight. Sampled from BLACK IS BACK.
    --info is pushed to cyan so it stays legible beside the blue accent. */
 .theme-deep-sea {
+  color-scheme: dark;  /* native controls (file, date, scrollbars) follow the theme */
   --app-icon-accent-2: #61c1b4;
   --bg: #0d111a; --bg-surface: #141b2b;
   --bg-card: rgba(143,172,203,0.04); --bg-card-hover: rgba(143,172,203,0.08);
@@ -290,6 +295,7 @@
    colour in the theme that leans warm. Verify error states by eye before
    trusting this theme in a workflow where missing an error is expensive. */
 .theme-vino {
+  color-scheme: dark;  /* native controls (file, date, scrollbars) follow the theme */
   --app-icon-accent-2: #d8a657;
   --bg: #1a0d10; --bg-surface: #241318;
   --bg-card: rgba(188,120,141,0.045); --bg-card-hover: rgba(188,120,141,0.09);
@@ -620,11 +626,16 @@ body { padding-bottom: max(80px, calc(env(safe-area-inset-bottom) + 16px)); }
      crumb is the one item allowed to shrink (its name ellipsizes), so the row
      fits 390px and no tool ends up under the sticky account button. */
   .nav-crumb { max-width: 42vw; flex-shrink: 1; min-width: 0; }
+  /* The crumb only gets what the fixed items leave, which was ~26px at 375:
+     every app name showed as three letters (UI audit 2026-11-28). Home keeps
+     its ⌂ (named by aria-label) and drops the word; search and assistant
+     trim 2px a side. The name went from ~26px to ~76px at 375 (measured). */
+  .nav-home-label { display: none; }
   /* The theme-cycle button is the one tool with another home on a phone (the
      full theme list in Settings), so it gives up its 36px to the crumb. */
   .nav-theme { display: none; }
   .nav-more { font-size: 20px; padding: 6px 10px; }
-  .nav-search-btn, .nav-assistant { font-size: 17px; padding: 6px 8px; }
+  .nav-search-btn, .nav-assistant { font-size: 17px; padding: 6px 6px; }
 }
 
 @media (max-width: 500px) {
@@ -793,14 +804,17 @@ tr:hover td { background: color-mix(in srgb, var(--accent) 3%, transparent); }
    `.theme-eos .eos-btn-primary`'s gradient — so every <a class="eos-btn
    eos-btn-primary"> rendered as white text on the page with no fill at all, at
    rest and on hover (app-builder, bookme, gesture, drone-flight; found
-   2026-09-21). Pinned by tests/test_unit_eos_btn_hover.py. */
-.theme-eos a:not(.nav a):not(.ac):not(.qa):not(.obs-link):not(.eos-note-link a):not(.eos-btn) {
+   2026-09-21). Pinned by tests/test_unit_eos_btn_hover.py.
+   `:not(.leaflet-container a)`: a map's controls are links whose icon IS a
+   background-image, so the underline gradient painted over the layers toggle
+   and left a blank box on every map (UI audit 2026-11-28). */
+.theme-eos a:not(.nav a):not(.ac):not(.qa):not(.obs-link):not(.eos-note-link a):not(.eos-btn):not(.leaflet-container a) {
   opacity: 1; text-decoration: none;
   background-image: linear-gradient(var(--accent), var(--accent));
   background-size: 0% 1px; background-position: 0 100%; background-repeat: no-repeat;
   transition: background-size 0.25s ease;
 }
-.theme-eos a:not(.nav a):not(.ac):not(.qa):not(.obs-link):not(.eos-note-link a):not(.eos-btn):hover {
+.theme-eos a:not(.nav a):not(.ac):not(.qa):not(.obs-link):not(.eos-note-link a):not(.eos-btn):not(.leaflet-container a):hover {
   opacity: 1; background-size: 100% 1px;
 }
 

@@ -107,6 +107,9 @@
     style.textContent = [
       '.pa-drawer{position:fixed;top:0;right:0;bottom:0;width:min(380px,90vw);background:var(--bg);border-left:1px solid var(--border);box-shadow:-8px 0 24px rgba(0,0,0,0.15);z-index:9992;transform:translateX(100%);transition:transform 0.25s ease;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px)}',
       '.pa-drawer.open{transform:translateX(0)}',
+      // Closed, the drawer waits just past the right edge, and its -8px 0 24px
+      // shadow still darkened a strip of every page (UI audit 2026-11-28).
+      '.pa-drawer:not(.open){box-shadow:none}',
       '.pa-header{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-shrink:0;padding-top:calc(14px + env(safe-area-inset-top,0px))}',
       '.pa-title{font-size:15px;font-weight:600;color:var(--text-heading);flex:1}',
       '.pa-close{font-size:20px;color:var(--text-muted);cursor:pointer;padding:4px 8px;border-radius:6px}.pa-close:hover{color:var(--text);background:color-mix(in srgb,var(--text) 5%,transparent)}',

@@ -42,6 +42,17 @@ if TYPE_CHECKING:
     from emptyos.kernel import Kernel
 
 
+def _theme_scheme(stylesheet: str, tid: str) -> str:
+    """``dark`` when theme.css declares ``color-scheme: dark`` in ``.theme-<tid>``.
+
+    The login page repeats it so the browser's own controls (autofill, the
+    caret) match the theme. Read from the stylesheet, not inferred, so the two
+    cannot disagree; a theme that declares nothing is light, the browser default.
+    """
+    m = re.search(r"^\.theme-" + re.escape(tid) + r"\s*\{(.*?)^\}", stylesheet, re.S | re.M)
+    return "dark" if m and re.search(r"color-scheme:\s*dark", m.group(1)) else "light"
+
+
 def register_presentation_middleware(server: FastAPI, kernel: Kernel) -> None:
     """Presentation-mode response scrubber (moved verbatim from create_server)."""
     # --- Presentation-mode response scrubber ---
@@ -513,51 +524,59 @@ def register_auth(server: FastAPI, kernel: Kernel):
 
         # Login page — GET shows form, POST sets cookie
         # Share tokens only, so sign-in stays independent of the web font and UI resets.
+        # The page opens in the product default (eos) and switches to the theme
+        # this browser last chose. It used to carry a hand-picked dark palette
+        # with a green button, which matched no theme (UI audit 2026-11-28).
         stylesheet = theme_tokens.load()
-        miniature_tokens = {
-            **theme_tokens.parse_root(stylesheet),
-            **theme_tokens.parse_themes(stylesheet).get("miniature", {}),
-        }
-        miniature_declarations = ";".join(f"--{name}:{value}" for name, value in miniature_tokens.items())
+        root_tokens = theme_tokens.parse_root(stylesheet)
+        themes = theme_tokens.parse_themes(stylesheet)
+
+        def _declarations(tokens: dict) -> str:
+            return ";".join(f"--{name}:{value}" for name, value in tokens.items())
+
+        # :root carries the shared tokens and eos's; a theme class on <html> overrides only
+        # its own, so each block repeats nothing :root already says.
+        login_theme_css = ":root{" + _declarations({**root_tokens, **themes.get("eos", {})})             + f";color-scheme:{_theme_scheme(stylesheet, 'eos')}}}" + "".join(
+            f".theme-{tid}{{{_declarations(tokens)};color-scheme:{_theme_scheme(stylesheet, tid)}}}"
+            for tid, tokens in themes.items() if tid != "eos"
+        )
         _LOGIN_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>EmptyOS — Login</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<script>try { if (localStorage.getItem('eos-theme') === 'miniature') document.documentElement.classList.add('theme-miniature'); } catch (e) {}</script>
+<script>try { var t = localStorage.getItem('eos-theme'); if (t && /^[a-z0-9-]+$/.test(t)) document.documentElement.classList.add('theme-' + t); } catch (e) {}</script>
 <style>
-.theme-miniature{__MINIATURE_TOKENS__;color-scheme:light}
-body{font-family:system-ui,sans-serif;background:#0e1117;color:#e6edf3;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100dvh;padding:24px;box-sizing:border-box}
-.box{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:32px;width:min(386px,calc(100vw - 48px));box-sizing:border-box}
+__THEME_TOKENS__
+body{font-family:var(--font);background:var(--bg);color:var(--text);margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100dvh;padding:24px;box-sizing:border-box}
+.box{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:0 12px 32px var(--shadow);padding:32px;width:min(386px,calc(100vw - 48px));box-sizing:border-box}
 .login-label{display:none}
-h1{margin:0 0 8px;font-size:18px;font-weight:600}
+h1{margin:0 0 8px;font-size:18px;font-weight:600;color:var(--text-heading)}
 .login-brand{display:flex;align-items:center;gap:8px}
 .login-brand img{display:block;flex-shrink:0}
-p{margin:0 0 16px;color:#8b949e;font-size:13px}
-input{width:100%;box-sizing:border-box;padding:8px 10px;background:#0d1117;border:1px solid #30363d;border-radius:6px;color:#e6edf3;font-family:inherit;font-size:13px}
-button{width:100%;margin-top:12px;padding:8px;background:#238636;border:0;border-radius:6px;color:#fff;font-weight:600;cursor:pointer}
-button:hover{background:#2ea043}
-.err{color:#f85149;font-size:12px;margin-top:8px}
-.demo-hint{background:#1f2937;border:1px solid #30363d;border-radius:6px;padding:10px 12px;font-size:12px;color:#8b949e;margin-bottom:14px;line-height:1.5}
-.demo-hint code{background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:1px 6px;color:#e6edf3;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.foot{margin-top:24px;font-size:12px;color:#6e7681;text-align:center;line-height:1.6}
-.foot a{color:#8b949e;text-decoration:none;border-bottom:1px dotted #30363d}
-.foot a:hover{color:#e6edf3;border-bottom-color:#8b949e}
-.foot .sep{margin:0 6px;color:#30363d}
-.theme-miniature body{background:var(--bg);color:var(--text);font:var(--fs-body)/var(--lh-prose) var(--font)}
-.theme-miniature .box{padding:var(--space-6);background:var(--bg-card);border-color:var(--border);border-radius:var(--radius-lg);box-shadow:0 12px 32px var(--shadow)}
-.theme-miniature h1{color:var(--text-heading);font:var(--fw-display) var(--fs-h1)/var(--lh-heading) var(--font-page-title, var(--font-display));letter-spacing:var(--tracking-display)}
-.theme-miniature p,.theme-miniature .foot{color:var(--text-secondary)}
+p{margin:0 0 16px;color:var(--text-secondary);font-size:13px}
+input{width:100%;box-sizing:border-box;min-height:44px;padding:8px 10px;background:var(--bg-input);border:1px solid var(--border-strong);border-radius:var(--radius);color:var(--text);font-family:inherit;font-size:14px}
+input::placeholder{color:var(--text-muted)}
+button{width:100%;min-height:44px;margin-top:12px;padding:8px;background:var(--accent);border:0;border-radius:var(--radius);color:var(--accent-ink);font:inherit;font-weight:600;cursor:pointer}
+button:hover{background:var(--accent-dim)}
+:is(input,button,a):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.err{color:var(--danger);font-size:12px;margin-top:8px}
+.demo-hint{background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;font-size:12px;color:var(--text-secondary);margin-bottom:14px;line-height:1.5}
+.demo-hint code{background:var(--bg-input);border:1px solid var(--border-strong);border-radius:4px;padding:1px 6px;color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.foot{margin-top:24px;max-width:calc(100vw - 48px);font-size:12px;color:var(--text-muted);text-align:center;line-height:1.6}
+.foot a{color:var(--text-secondary);text-decoration:none;border-bottom:1px dotted var(--border-strong)}
+.foot a:hover{color:var(--text);border-bottom-color:var(--text-secondary)}
+.foot .sep{margin:0 6px;color:var(--text-muted)}
+.theme-miniature body{font:var(--fs-body)/var(--lh-prose) var(--font)}
+.theme-miniature .box{padding:var(--space-6)}
+.theme-miniature h1{font:var(--fw-display) var(--fs-h1)/var(--lh-heading) var(--font-page-title, var(--font-display));letter-spacing:var(--tracking-display)}
+.theme-miniature .foot{color:var(--text-secondary)}
 .theme-miniature .login-label{display:block;margin-block-end:var(--space-1);font-weight:var(--fw-label)}
-.theme-miniature input,.theme-miniature .demo-hint code{background:var(--bg-input);border:1px solid var(--border-strong);color:var(--text)}
-.theme-miniature input{min-height:44px;font-size:16px}
+.theme-miniature input{font-size:16px}
 .theme-miniature #login-credential::placeholder{opacity:0}
-.theme-miniature button{min-height:44px;background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:var(--fw-label)}
-.theme-miniature button:hover{background:var(--accent-dim)}
-.theme-miniature :is(input,button,a):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.theme-miniature .err{color:var(--danger)}
-.theme-miniature .demo-hint{background:var(--bg-surface);border-color:var(--border);color:var(--text-secondary)}
-.theme-miniature .foot a{color:var(--accent);border-color:var(--border-strong)}
-.theme-miniature .foot .sep{color:var(--text-muted)}
+.theme-miniature button{font-weight:var(--fw-label)}
+.theme-miniature .foot a{color:var(--accent)}
 @media(max-width:640px){
+  .box{padding:24px}
+  input{font-size:16px}
   .theme-miniature .box{padding:var(--space-5)}
 }
 </style></head><body>
@@ -589,7 +608,7 @@ document.querySelector('form.box').addEventListener('submit', function () {
   if (location.hash && !next.value.includes('#')) next.value += location.hash;
 });
 </script>
-</body></html>""".replace("__MINIATURE_TOKENS__", miniature_declarations)
+</body></html>""".replace("__THEME_TOKENS__", login_theme_css)
 
         @server.get("/login", response_class=HTMLResponse)
         async def login_page(request: Request):

@@ -23,7 +23,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-se
 .setting-group { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; overflow:hidden }
 .setting-row { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--border) }
 .setting-row:last-child { border-bottom:none }
-.setting-label { font-size:14px; color:var(--text) }
+.setting-label { display:block; font-size:14px; color:var(--text) }
 .setting-key { font-size:10px; color:var(--text-muted); font-family:var(--mono); margin-top:2px }
 
 /* Controls */
@@ -427,7 +427,7 @@ async function loadNetwork() {
         var authRowStyle = n.mode === 'public' ? 'flex' : 'none';
         document.getElementById('network-section').innerHTML =
             '<div class="setting-row">' +
-                '<div><div class="setting-label">Mode</div><div class="setting-key">local · private · public — restart required after change</div></div>' +
+                '<div><label class="setting-label" for="network-mode">Mode</label><div class="setting-key">local · private · public — restart required after change</div></div>' +
                 '<select class="s-select" id="network-mode" onchange="onNetworkModeChange()">' + modeOptions + '</select>' +
             '</div>' +
             '<div class="setting-row">' +
@@ -435,7 +435,7 @@ async function loadNetwork() {
                 '<div style="font-family:var(--mono);font-size:12px;' + bindStyle + '">' + bind + '</div>' +
             '</div>' +
             '<div class="setting-row" id="network-auth-row" style="display:' + authRowStyle + '">' +
-                '<div><div class="setting-label">Auth Token</div><div class="setting-key">Required for public mode</div></div>' +
+                '<div><label class="setting-label" for="network-auth-token">Auth Token</label><div class="setting-key">Required for public mode</div></div>' +
                 '<input class="s-input" type="password" id="network-auth-token" placeholder="' + escAttr(tokenPlaceholder) + '" autocomplete="new-password" style="width:180px">' +
             '</div>' +
             '<div class="setting-row">' +
@@ -571,10 +571,26 @@ function renderThemePicker(val) {
         }).join('') + '</div>';
 }
 
+// One id per setting, shared by the control and its row's <label for>.
+function settingCtrlId(key) { return 'ctrl-' + key.replace(/\./g, '-'); }
+
+// The theme picker is a radio group (a div) and gallery connections a whole
+// sub-form, so neither is a single labelable control: their label stays text.
+var SETTINGS_UNLABELABLE = {'system.theme': 1, 'media-gallery.connections': 1};
+function settingLabelHtml(s) {
+    if (SETTINGS_UNLABELABLE[s.key]) return '<div class="setting-label">' + esc(s.label) + '</div>';
+    return '<label class="setting-label" for="' + escAttr(settingCtrlId(s.key)) + '">' + esc(s.label) + '</label>';
+}
+
 function renderControl(s) {
     var val = currentValues[s.key];
     if (val === undefined || val === null) val = s.default;
-    var id = 'ctrl-' + s.key.replace(/\./g, '-');
+    var id = settingCtrlId(s.key);
+    // An empty input under theme-eos is a bare underline at the row's right
+    // edge; the placeholder is what makes it read as a field (audit 2026-11-28).
+    // It claims nothing about the value: an empty field may still be set in
+    // emptyos.toml, which setting_or_config falls back to.
+    var ph = ' placeholder="Type a value"';
 
     if (s.key === 'system.theme') return renderThemePicker(val);
     if (s.key === 'media-gallery.connections') return renderGalleryConnections(val);
@@ -592,13 +608,15 @@ function renderControl(s) {
         return '<label class="toggle"><input type="checkbox" id="' + id + '"' + (val === true || val === 'true' ? ' checked' : '') + ' onchange="saveSetting(\'' + s.key + '\', this.checked)"><span class="toggle-track"></span><span class="toggle-thumb"></span></label>';
     }
     if (s.type === 'number') {
-        return '<input class="s-input" type="number" id="' + id + '" value="' + (val || '') + '" step="any" onchange="saveSetting(\'' + s.key + '\', parseFloat(this.value) || 0)">';
+        // A stored 0 is a value (a latitude, a count); `val || ''` drew it empty.
+        var num = (val === undefined || val === null || val === '') ? '' : val;
+        return '<input class="s-input" type="number" id="' + id + '" value="' + escAttr(String(num)) + '"' + ph + ' step="any" onchange="saveSetting(\'' + s.key + '\', parseFloat(this.value) || 0)">';
     }
     if (s.type === 'password') {
-        return '<input class="s-input" type="password" autocomplete="new-password" id="' + id + '" value="' + escAttr(String(val || '')) + '" onchange="saveSetting(\'' + s.key + '\', this.value)">';
+        return '<input class="s-input" type="password" autocomplete="new-password" id="' + id + '" value="' + escAttr(String(val || '')) + '"' + ph + ' onchange="saveSetting(\'' + s.key + '\', this.value)">';
     }
     // text
-    return '<input class="s-input" type="text" id="' + id + '" value="' + escAttr(String(val || '')) + '" onchange="saveSetting(\'' + s.key + '\', this.value)">';
+    return '<input class="s-input" type="text" id="' + id + '" value="' + escAttr(String(val || '')) + '"' + ph + ' onchange="saveSetting(\'' + s.key + '\', this.value)">';
 }
 
 async function loadSettings() {
@@ -649,7 +667,7 @@ async function loadSettings() {
             }).map(function(s) {
                 return '<div class="setting-row' + (s.key === 'system.theme' ? ' theme-setting-row' : '') + '" style="' + (s.key === 'media-gallery.connections' ? 'display:block' : '') + '" data-row-label="' + escAttr((s.label||'').toLowerCase()) +
                     '" data-row-key="' + escAttr((s.key||'').toLowerCase()) + '">' +
-                    '<div><div class="setting-label">' + esc(s.label) + '</div><div class="setting-key">' + esc(s.key) + '</div></div>' +
+                    '<div>' + settingLabelHtml(s) + '<div class="setting-key">' + esc(s.key) + '</div></div>' +
                     renderControl(s) + '</div>';
             }).join('');
             var icon = iconMap[sec.icon] || sec.icon || '&#9679;';

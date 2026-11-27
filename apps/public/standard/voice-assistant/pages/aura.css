@@ -562,6 +562,8 @@
   }
   .aura-card-task-row:last-child { border-bottom: none; }
   .aura-card-task-row.done { opacity: 0.45; text-decoration: line-through; }
+  .aura-card-list-link { text-decoration: none; }
+  .aura-card-list-link:hover span:first-child { color: var(--aura-amber); }
   .aura-card-task-tag {
     font-family: var(--mono);
     font-size: 0.66rem;

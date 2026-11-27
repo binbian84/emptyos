@@ -43,7 +43,10 @@
   .pro-log-row { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
   .pro-log-row:last-child { border-bottom: none; }
   .pro-log-row .when { color: var(--text-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 92px; }
-  .pro-log-row .txt { flex: 1; }
+  /* min-width:0 lets a long nudge wrap; without it the status badge was
+     pushed 38px past a 375px phone (UI audit 2026-11-28). */
+  .pro-log-row .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .pro-log-row > .eos-badge { flex-shrink: 0; }
   .pro-log-row .reason { font-size: 11px; color: var(--text-muted); }
   .pro-empty { color: var(--text-muted); font-size: 14px; line-height: 1.6; }
   .pro-switch { position: relative; width: 44px; height: 24px; flex: none; }

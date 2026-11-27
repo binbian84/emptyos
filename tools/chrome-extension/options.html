@@ -4,22 +4,37 @@
 <meta charset="utf-8">
 <title>EmptyOS Extension Settings</title>
 <style>
-  body { font: 14px system-ui, sans-serif; max-width: 480px; margin: 40px auto; padding: 0 20px; background: #1a1a1a; color: #eee; }
+  /* The side panel's colours (bg, text, muted, border, accent, on-accent,
+     ok, err), light and dark, so the two pages of one extension look like one
+     product. This page was dark-only with its own green button (UI audit
+     2026-11-28). --bg-input is this page's own: a field a shade off the page. */
+  :root {
+    --bg: #ffffff; --bg-input: #f7f7f8; --text: #1a1a1a; --muted: #6b7280;
+    --border: #e5e7eb; --accent: #2563eb; --on-accent: #ffffff; --ok: #4a7; --err: #d66;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a1a; --bg-input: #0f0f0f; --text: #ececec; --muted: #9ca3af;
+      --border: #2e2e2e; --accent: #60a5fa; --on-accent: #0b1220; --ok: #5b8; --err: #e88;
+    }
+  }
+  body { font: 14px system-ui, sans-serif; max-width: 480px; margin: 40px auto; padding: 0 20px; background: var(--bg); color: var(--text); }
   h1 { font-size: 18px; }
-  label { display: block; margin-top: 16px; font-size: 12px; color: #aaa; text-transform: uppercase; letter-spacing: .05em; }
-  input { width: 100%; padding: 8px; margin-top: 4px; background: #0f0f0f; color: #eee; border: 1px solid #333; border-radius: 4px; font: inherit; box-sizing: border-box; }
-  button { margin-top: 16px; padding: 8px 16px; background: #4a7; color: #000; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; }
-  .status { margin-top: 12px; font-size: 12px; color: #888; }
-  .status.ok { color: #4a7; }
-  .status.err { color: #d66; }
-  .hint { font-size: 11px; color: #888; margin-top: 4px; }
+  label { display: block; margin-top: 16px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  input { width: 100%; padding: 8px; margin-top: 4px; background: var(--bg-input); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit; box-sizing: border-box; }
+  button { margin-top: 16px; padding: 8px 16px; background: var(--accent); color: var(--on-accent); border: 1px solid transparent; border-radius: 4px; cursor: pointer; font-weight: 600; }
+  button.secondary { background: transparent; color: var(--text); border-color: var(--border); }
+  .status { margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
 </style>
 </head>
 <body>
 <h1>EmptyOS Extension Settings</h1>
 
 <label for="name">Your name (for greeting)</label>
-<input type="text" id="name" placeholder="Bin">
+<input type="text" id="name" placeholder="Your first name">
 
 <label for="host">Daemon URL</label>
 <input type="text" id="host" placeholder="http://localhost:9000">
@@ -31,7 +46,7 @@
 <label style="text-transform:none;letter-spacing:0"><input type="checkbox" id="remember" style="width:auto"> Remember on this device</label>
 
 <button id="save">Save</button>
-<button id="test" style="background: #2a2a2a; color: #eee;">Test connection</button>
+<button id="test" class="secondary">Test connection</button>
 <div class="status" id="status"></div>
 
 <script src="daemon-client.js"></script>

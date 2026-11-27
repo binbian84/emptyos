@@ -9,6 +9,7 @@
  *     lngFor: function(it){ return it.lng; },   // also accepts it.lon
  *     popupFor: function(it){ return '<b>'+it.name+'</b>'; },
  *     iconFor:  function(it){ return {className:'eos-map-dot', size:10}; },  // optional
+ *     titleFor: function(it){ return it.name; },  // the pin's accessible name + hover tip
  *     onClick:  function(it){ ... },
  *   }).then(function(){ map.fitBounds(); });
  *
@@ -43,6 +44,19 @@
       document.head.appendChild(s);
     });
     return _loading;
+  }
+
+  // Popup HTML → one line of text for a marker's title. DOMParser builds an
+  // inert document: no image loads, no handlers run (a detached innerHTML
+  // would fetch <img> and fire onerror). Capped so a long popup stays a tip.
+  function _plainText(html) {
+    if (!html) return '';
+    // Leaflet also takes an element as popup content; read its text, not "[object HTMLElement]".
+    var text = typeof html === 'string'
+      ? (new DOMParser().parseFromString(html, 'text/html').body.textContent || '')
+      : (html.textContent || '');
+    text = text.replace(/\s+/g, ' ').trim();
+    return text.length > 120 ? text.slice(0, 117) + '...' : text;
   }
 
   function _tileLayers(L) {
@@ -104,11 +118,16 @@
             iconSize: [size, size],
           };
           if (ic.html != null) divOpts.html = ic.html;
-          var marker = L.marker([+lat, +lng], {icon: L.divIcon(divOpts)});
-          if (opt.popupFor) {
-            var html = opt.popupFor(it);
-            if (html) marker.bindPopup(html);
-          }
+          // A marker is keyboard-focusable (role=button), so it needs a name:
+          // Leaflet copies `title` onto the icon, which is what a screen reader
+          // announces. Every pin used to be a nameless button (UI audit
+          // 2026-11-28). titleFor names it; failing that, the popup's text does.
+          var html = opt.popupFor ? opt.popupFor(it) : '';
+          var title = opt.titleFor ? opt.titleFor(it) : _plainText(html);
+          var mOpts = {icon: L.divIcon(divOpts)};
+          if (title) mOpts.title = String(title);
+          var marker = L.marker([+lat, +lng], mOpts);
+          if (html) marker.bindPopup(html);
           if (opt.onClick) marker.on('click', function() { opt.onClick(it); });
           marker.addTo(self._markers);
         });

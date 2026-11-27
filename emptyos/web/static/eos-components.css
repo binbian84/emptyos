@@ -280,9 +280,12 @@ mark.eos-flash {
 .eos-mg-nav { background:var(--bg); border:1px solid var(--border); color:var(--text-secondary); width:32px; height:32px; border-radius:8px; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s }
 .eos-mg-nav:hover { border-color:var(--accent); color:var(--accent) }
 .eos-mg-nav:active { transform:scale(0.93) }
-.eos-mg-weekdays { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px }
+.eos-mg-weekdays { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px }
 .eos-mg-weekday { text-align:center; padding:4px 0 }
-.eos-mg-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px }
+/* minmax(0,1fr), not 1fr: a 1fr track's minimum is its content, so the status
+   word ("overdue", nowrap) widened every column and pushed the calendar 37px
+   past a 375px phone. Now the word ellipsises inside its cell instead. */
+.eos-mg-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px }
 .eos-mg-cell { aspect-ratio:1; min-height:48px; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:4px; cursor:pointer; display:flex; flex-direction:column; gap:4px; transition:border-color 0.15s, background 0.15s }
 .eos-mg-cell:hover { border-color:var(--accent) }
 /* Dim adjacent-month cells by colour, not opacity: an opacity stack composited
@@ -301,6 +304,10 @@ mark.eos-flash {
 .eos-mg-dot.tone-today { background:var(--warning) }
 .eos-mg-dot.tone-done { background:var(--text-muted) }
 .eos-mg-more { font-size:9px; color:var(--text-muted); font-weight:600 }
+/* The word that keeps the dots from being colour-only (monthGrid default). */
+.eos-mg-tone-word { font-size:10px; line-height:1.1; font-weight:600; color:var(--text-secondary);
+    min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.eos-mg-tone-word.tone-overdue { color:var(--danger) }
 
 @media (max-width:560px) {
     .eos-mg-cell { min-height:40px; padding:3px; border-radius:6px }
@@ -985,6 +992,18 @@ body.eos-demo-active { scroll-padding-top: 48px; }
 .eos-think-banner-text { font-weight: 500; }
 body.eos-think-offline { scroll-padding-top: 40px; }
 .eos-demo-banner + .eos-think-banner { top: 34px; }
+/* On a phone the full sentence wrapped to three lines of a sticky bar, about
+   a fifth of the screen. Two lines at a smaller size; the clamp is visual, so
+   a screen reader still reads the whole text, and so does a desktop tooltip
+   (the bar's title). The line that matters, "AI is offline", comes first
+   (UI audit 2026-11-28). */
+@media (max-width: 600px) {
+    .eos-think-banner { padding: 5px 12px; font-size: 12px; justify-content: flex-start; }
+    .eos-think-banner-text {
+        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+        overflow: hidden; line-height: 1.35;
+    }
+}
 
 /* Redact mode — set on <html> when URL has ?demo=1 or ?redact=1 (see eos.js).
    Hides personal data on a per-iframe basis without flipping the daemon's
@@ -996,9 +1015,14 @@ html.eos-redact [data-redact] {
     pointer-events: none !important;
     user-select: none !important;
 }
-html.eos-redact .eos-redact-text {
+/* The shadow needs a colour of its own: `currentColor` here is the transparent
+   colour set on the line above, so the text vanished instead of blurring and a
+   redacted lane read as empty (UI audit 2026-11-28). Descendants too: a link
+   inside a marked span sets its own colour and would stay readable. */
+html.eos-redact .eos-redact-text,
+html.eos-redact .eos-redact-text * {
     color: transparent !important;
-    text-shadow: 0 0 8px currentColor !important;
+    text-shadow: 0 0 8px var(--text-secondary, #888) !important;
     user-select: none !important;
 }
 /* Drop heavy chrome that's noisy in embedded demos: top-left dock + capture
@@ -1743,7 +1767,9 @@ html.eos-redact #eos-demo-banner {
     cursor:pointer; list-style:none; user-select:none; }
 .eos-conf-summary::-webkit-details-marker { display:none; }
 .eos-conf-title { font-weight:600; color:var(--text); }
-.eos-conf-count { font-size:11px; font-family:var(--mono); color:var(--text-muted);
+/* --text-secondary, not --muted: on the accent-tinted chip --text-muted fell
+   to 2.98:1 in void-dark across ten apps (readability sweep 2026-11-28). */
+.eos-conf-count { font-size:11px; font-family:var(--mono); color:var(--text-secondary);
     background:color-mix(in srgb,var(--accent) 12%,transparent); border-radius:10px;
     padding:1px 7px; }
 .eos-conf-run { margin-left:auto; padding:3px 12px; font-size:12px; font-weight:600;

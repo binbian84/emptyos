@@ -18,6 +18,9 @@
     --ok: #4a7;
     --err: #d66;
     --warn: #c80;
+    /* Text on an --accent fill. White on the dark-mode accent (#60a5fa) is
+       ~2.5:1, so dark mode switches it to near-black (review 2026-11-28). */
+    --on-accent: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -26,6 +29,7 @@
       --accent: #60a5fa; --accent-soft: #1e293b;
       --user-bg: #1e293b;
       --ok: #5b8; --err: #e88; --warn: #db8;
+      --on-accent: #0b1220;
     }
   }
   * { box-sizing: border-box; }
@@ -150,7 +154,7 @@
     padding: 4px 8px; border: 1px solid var(--border); border-radius: 5px;
     background: var(--bg); color: var(--text); cursor: pointer; font: inherit; font-size: 10px;
   }
-  #reading-consent .allow { background: var(--accent); border-color: var(--accent); color: white; }
+  #reading-consent .allow { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
   /* ── Messages ───────────────────────────────── */
   #messages {
@@ -228,7 +232,7 @@
     color: var(--text);
   }
   .do-card .actions button.apply {
-    background: var(--accent); color: white; border-color: var(--accent);
+    background: var(--accent); color: var(--on-accent); border-color: var(--accent);
     font-weight: 600;
   }
   .do-card .actions button.apply:hover { filter: brightness(1.1); }
@@ -310,7 +314,7 @@
     font-size: 11px;
   }
   #input-controls button:hover { background: var(--border); }
-  #send { background: var(--accent); color: white; font-weight: 600; }
+  #send { background: var(--accent); color: var(--on-accent); font-weight: 600; }
   #send:disabled { opacity: .5; cursor: not-allowed; }
   #send:hover:not(:disabled) { filter: brightness(1.1); }
 
@@ -366,7 +370,7 @@
   }
 
   /* ── Voice mode ─────────────────────────────── */
-  header #voice-btn.on { background: var(--accent); color: white; }
+  header #voice-btn.on { background: var(--accent); color: var(--on-accent); }
   #mic-btn.listening {
     background: var(--err); color: white;
     animation: pulse 1.2s ease-in-out infinite;
@@ -404,7 +408,13 @@
     border-radius: 7px; padding: 5px 9px; cursor: pointer; font: inherit; font-size: 11px;
   }
   .eos-section button:hover:not(:disabled) { background: var(--border); }
-  .eos-section button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  .eos-section button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  /* A primary action inside a chat turn (the "Open Settings" prompt when the
+     daemon token is missing) had no rule and drew as a bare OS button. */
+  .turn .body button.primary {
+    border: 1px solid transparent; background: var(--accent); color: var(--on-accent);
+    border-radius: 7px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: 12px;
+  }
   .eos-section button:disabled { opacity: .45; cursor: default; }
   .eos-section input[type=text] {
     padding: 4px 8px; font: inherit; font-size: 12px;
@@ -583,7 +593,7 @@
 <div class="status" id="status"></div>
 
 <div id="site-hint" style="display:none; padding: 6px 10px; border-top: 1px solid var(--border); background: var(--accent-soft);">
-  <button id="site-hint-btn" style="background: var(--accent); color: white; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600;"></button>
+  <button id="site-hint-btn" style="background: var(--accent); color: var(--on-accent); border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600;"></button>
   <span id="site-hint-label" style="margin-left: 8px; font-size: 11px; color: var(--muted);"></span>
 </div>
 

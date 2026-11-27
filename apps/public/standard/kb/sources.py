@@ -307,12 +307,15 @@ def recommend_sources(self, question: str, limit: int = 3) -> list[dict]:
     return ranked[:max(0, min(limit, 10))]
 
 
-def source_clauses(self, reference_slug: str, bodies: bool = True) -> dict:
+async def source_clauses(self, reference_slug: str, bodies: bool = True) -> dict:
     """The clause notes of one source, in clause order, with bodies.
 
     Membership is by ``standard_id`` (case-insensitive) within the SAME scope as
     the reference (its ``project``, or global) and, when the reference declares
     an edition, that edition. This is what the requirements app extracts from.
+
+    The membership walk reads the in-memory index, so it stays on the loop; the
+    bodies are one file read per clause note, so they are read in a worker thread.
     """
     ref = self._note_by_slug(reference_slug)
     if not ref:
@@ -350,9 +353,13 @@ def source_clauses(self, reference_slug: str, bodies: bool = True) -> dict:
             "project": project,
             "path": n.get("path", ""),
         }
-        if bodies:
-            row["body"] = self.vault_read_body(n.get("path", "")) or ""
         rows.append(row)
+    if bodies and rows:
+        def _read_bodies():
+            for row in rows:
+                row["body"] = self.vault_read_body(row["path"]) or ""
+
+        await asyncio.to_thread(_read_bodies)
     rows.sort(key=lambda r: _clause_sort_key(r["clause"]))
     return {"ok": True, "slug": reference_slug, "standard_id": props.get("standard_id") or "",
             "standard": props.get("standard") or "", "edition": edition, "project": project,
@@ -474,7 +481,7 @@ async def api_source_clauses(self, request):
     """One source's clause notes in order; ``?bodies=0`` for the outline only."""
     slug = request.path_params.get("slug", "")
     bodies = (request.query_params.get("bodies") or "1") != "0"
-    return self.source_clauses(slug, bodies=bodies)
+    return await self.source_clauses(slug, bodies=bodies)
 
 
 @web_route("POST", "/api/sources/ingest")

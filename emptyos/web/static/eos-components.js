@@ -1144,15 +1144,25 @@ var EOS_UI = {
             return '<div class="eos-mg-weekday">' + d + '</div>';
         }).join('');
 
+        // The default cell pairs the dot colours with a word: status must never
+        // be colour-only (.claude/rules/list-card-density.md, which names this
+        // renderer as the case). One word, the most urgent tone in the cell;
+        // "done" only when every item is done. Each dot's label goes in a title.
         var renderCellHtml = opts.renderCell || function(cell) {
             var items = (cell && cell.items) || [];
             if (!items.length) return '';
             var dots = items.slice(0, 4).map(function(it) {
                 var color = it.color ? ' style="background:' + EOS_UI.escAttr(it.color) + '"' : '';
-                return '<span class="eos-mg-dot' + (it.tone ? ' tone-' + it.tone : '') + '"' + color + '></span>';
+                var tip = it.label ? ' title="' + EOS_UI.escAttr(String(it.label)) + '"' : '';
+                return '<span class="eos-mg-dot' + (it.tone ? ' tone-' + it.tone : '') + '"' + color + tip + '></span>';
             }).join('');
             var more = items.length > 4 ? '<span class="eos-mg-more">+' + (items.length - 4) + '</span>' : '';
-            return '<div class="eos-mg-dots">' + dots + more + '</div>';
+            var tones = items.map(function(it) { return it.tone; });
+            var word = tones.indexOf('overdue') >= 0 ? 'overdue'
+                : tones.indexOf('today') >= 0 ? 'today'
+                : tones.every(function(t) { return t === 'done'; }) ? 'done' : '';
+            var wordHtml = word ? '<span class="eos-mg-tone-word tone-' + word + '">' + word + '</span>' : '';
+            return '<div class="eos-mg-dots">' + dots + more + '</div>' + wordHtml;
         };
 
         var render = function() {
@@ -5459,11 +5469,13 @@ var EOS_UI = {
             if (existing) {
                 var span = existing.querySelector('.eos-think-banner-text');
                 if (span) span.textContent = text;
+                existing.title = text;
                 return;
             }
             var bar = document.createElement('div');
             bar.id = 'eos-think-banner';
             bar.className = 'eos-think-banner';
+            bar.title = text;  // a phone clamps the text to two lines
             bar.innerHTML =
                 '<span class="eos-think-banner-icon" aria-hidden="true">&#9888;</span>' +
                 '<span class="eos-think-banner-text">' + EOS_UI.esc(text) + '</span>';

@@ -437,7 +437,9 @@ async def get_note(self, slug: str) -> dict:
         # Real chapter titles from the archive's own TOC, for the reference-view
         # TOC tree. {} when no archive → UI falls back to bare "Chapter N".
         if clauses:
-            titles = self._chapter_titles(props)
+            # Reads + cleans + parses the standard's whole full text (IEEE 835
+            # is 7 MB: ~0.3 s warm, longer cold); off the loop.
+            titles = await asyncio.to_thread(self._chapter_titles, props)
             chs = sorted(
                 {str(c.get("clause") or "").split(".")[0] for c in clauses if c.get("clause")},
                 key=lambda x: int(x) if x.isdigit() else 999,

@@ -42,8 +42,12 @@ body { margin: 0; font-family: system-ui, -apple-system, sans-serif;
 .wc-body { flex: 1; min-width: 0; }
 .wc-meta { font-size: 11px; color: var(--text-muted); margin-bottom: 8px; word-break: break-word; }
 .wc-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+/* An evidence summary can carry a long URL with no break point; capped and
+   ellipsised it no longer widens the page (100px past 375, UI audit 2026-11-28).
+   The full text stays in the title. */
 .wc-chip { font-size: 11px; background: var(--bg); border: 1px solid var(--border);
-           border-radius: 999px; padding: 2px 8px; color: var(--text-muted); cursor: default; }
+           border-radius: 999px; padding: 2px 8px; color: var(--text-muted); cursor: default;
+           max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wc-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
 .wc-fields .full { grid-column: 1 / -1; }
 .wc-fields input, .wc-fields select { width: 100%; box-sizing: border-box; background: var(--bg);
@@ -144,7 +148,7 @@ function card(c, dim){
   if(c.browser_url) metaBits.push(esc(c.browser_url));
   metaBits.push(esc((c.created||'').slice(11,16)));
   if(c.member_count) metaBits.push('+'+c.member_count+' more');
-  var chips = (c.evidence||[]).slice(0,4).map(function(e){ return '<span class="wc-chip">'+esc(e.summary)+'</span>'; }).join('');
+  var chips = (c.evidence||[]).slice(0,4).map(function(e){ return '<span class="wc-chip" title="'+escAttr(e.summary)+'">'+esc(e.summary)+'</span>'; }).join('');
   var conf = (d.confidence||'medium');
   var projOpts = '<option value=""></option>'+PROJECTS.map(function(p){ return '<option'+(p===d.project?' selected':'')+'>'+esc(p)+'</option>'; }).join('');
   if(d.project && PROJECTS.indexOf(d.project)<0) projOpts = '<option selected>'+esc(d.project)+'</option>'+projOpts;

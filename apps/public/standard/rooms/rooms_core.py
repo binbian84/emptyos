@@ -587,13 +587,12 @@ async def panel_recent_rooms(self) -> list[dict] | None:
     rows.sort(key=lambda r: r["mtime"], reverse=True)
     out = []
     for r in rows[:5]:
-        icon = "👥 " if r["kind"] == "group" else ""
-        out.append(
-            {
-                "text": icon + r["name"],
-                "href": "/rooms/#" + r["id"],
-            }
-        )
+        # plain-list reads title/label/name, never `text`: emitting `text`
+        # drew every row blank on hub-life (UI audit 2026-11-28).
+        row = {"title": r["name"], "href": "/rooms/#" + r["id"]}
+        if r["kind"] == "group":
+            row["icon"] = "👥"
+        out.append(row)
     return out
 
 

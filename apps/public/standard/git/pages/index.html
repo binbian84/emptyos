@@ -72,7 +72,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-se
     <h3>Changed files</h3><span class="toggle open" id="tog-status">&#9654;</span>
   </div>
   <div class="card" id="sec-status">
-    <div style="padding:8px 16px"><label style="font-size:13px"><input type="checkbox" id="status-select-all" checked onchange="toggleAllStatusFiles(this.checked)"> Select all</label></div>
+    <div style="padding:8px 16px"><label style="font-size:13px"><input type="checkbox" id="status-select-all" onchange="toggleAllStatusFiles(this.checked)"> Select all</label></div>
     <div id="status-file-list"></div>
   </div>
 </div>
@@ -213,23 +213,39 @@ async function loadBranches() {
 }
 
 // Selective staging (git-no-selective-staging): status-file-list holds one
-// checkbox per changed file, defaulting all-checked so an unmodified commit
-// behaves exactly as before (all-selected -> no `paths` sent -> `git add -A`).
+// checkbox per changed file. Nothing is ticked on load, and Commit always
+// sends the ticked paths: the save route stages everything (`git add -A`)
+// when it gets no paths, which in a tree other sessions share commits their
+// work too (UI audit 2026-11-28). So doCommit refuses until a file list has
+// loaded and something in it is ticked, and "Select all" means the files
+// listed, never files that appeared since.
 var statusFiles = [];
+var statusLoaded = false;
+var statusRepo = null;
 
 async function loadStatus() {
+  // A refresh (vault:changed reloads this) keeps what the user had ticked,
+  // but only within the same repo: a switch starts from nothing ticked.
+  const repo = currentRepo;
+  const kept = new Set(statusRepo === repo ? selectedStatusPaths() : []);
+  if (statusRepo !== repo) statusLoaded = false;
   try {
     const d = await EOS.api('/git/api/status' + q());
     statusFiles = d.files || [];
+    statusLoaded = true;
+    statusRepo = repo;
     const el = document.getElementById('status-file-list');
     if (!statusFiles.length) { el.innerHTML = EOS_UI.emptyState({message:'No changes'}); return; }
     el.innerHTML = statusFiles.map((f, i) =>
       `<div style="display:flex;align-items:center;gap:8px;padding:4px 16px;font-size:13px;font-family:var(--mono)">` +
-      `<input type="checkbox" class="status-file-check" data-idx="${i}" checked onchange="onStatusFileToggle()">` +
+      `<input type="checkbox" class="status-file-check" data-idx="${i}"${kept.has(f.path) ? ' checked' : ''} onchange="onStatusFileToggle()">` +
       `<span style="color:var(--text-secondary)">${esc(f.code)}</span> ${esc(f.path)}</div>`
     ).join('');
-    document.getElementById('status-select-all').checked = true;
-  } catch(e) { console.error('status', e); }
+    onStatusFileToggle();
+  } catch(e) {
+    statusLoaded = false;
+    console.error('status', e);
+  }
 }
 
 function toggleAllStatusFiles(checked) {
@@ -238,17 +254,15 @@ function toggleAllStatusFiles(checked) {
 
 function onStatusFileToggle() {
   const boxes = document.querySelectorAll('.status-file-check');
-  const allChecked = Array.prototype.every.call(boxes, cb => cb.checked);
+  const allChecked = boxes.length > 0 && Array.prototype.every.call(boxes, cb => cb.checked);
   document.getElementById('status-select-all').checked = allChecked;
 }
 
 function selectedStatusPaths() {
   const boxes = document.querySelectorAll('.status-file-check');
-  const checked = Array.prototype.filter.call(boxes, cb => cb.checked);
-  // All selected (the common case) -> null, preserving the exact prior
-  // `git add -A` behavior instead of an equivalent-but-different explicit list.
-  if (!statusFiles.length || checked.length === boxes.length) return null;
-  return checked.map(cb => statusFiles[parseInt(cb.getAttribute('data-idx'), 10)].path);
+  return Array.prototype.filter.call(boxes, cb => cb.checked)
+    .map(cb => (statusFiles[parseInt(cb.getAttribute('data-idx'), 10)] || {}).path)
+    .filter(Boolean);
 }
 
 function loadData() { loadStats(); loadLog(); loadDiff(); loadStatus(); }
@@ -258,15 +272,13 @@ async function doCommit() {
   const input = document.getElementById('commit-msg');
   const msg = input.value.trim();
   if (!msg) { EOS_UI.toast('Enter a commit message', false); return; }
+  if (!statusLoaded) { EOS_UI.toast('The changed-file list has not loaded yet', false); return; }
   const paths = selectedStatusPaths();
-  if (statusFiles.length && paths !== null && !paths.length) {
-    EOS_UI.toast('Select at least one file to commit', false); return;
-  }
+  if (!paths.length) { EOS_UI.toast('Select at least one file to commit', false); return; }
   const btn = document.getElementById('btn-commit');
   btn.disabled = true;
   try {
-    const body = { message: msg, repo: currentRepo };
-    if (paths) body.paths = paths;
+    const body = { message: msg, repo: currentRepo, paths: paths };
     const d = await EOS.post('/git/api/save', body);
     if (d.error) { EOS_UI.toast(d.error, false); return; }
     EOS_UI.toast('Committed!');

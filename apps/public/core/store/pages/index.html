@@ -44,7 +44,6 @@
 .store-card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .store-cap { font-size: 11px; font-family: var(--font-mono); padding: 2px 8px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); color: var(--text-muted); }
 .store-cap.feat { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
-.store-cap.dim { color: var(--text-secondary); }
 .store-btn.open { background: color-mix(in srgb, var(--accent) 14%, var(--bg-card)); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); color: var(--accent); }
 .store-btn.open:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, var(--bg-card)); }
 .store-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
@@ -364,7 +363,7 @@ function renderCard(it, kind) {
   (it.provides_capabilities || []).forEach(function(c) { tags.push('<span class="store-cap feat">+' + esc(c) + '</span>'); });
   if (it.has_hub_panel) tags.push('<span class="store-cap feat">📊 hub</span>');
   (it.cli_commands || []).forEach(function(c) { tags.push('<span class="store-cap">⌘ ' + esc(c) + '</span>'); });
-  (it.dimensions || []).forEach(function(d) { tags.push('<span class="store-cap dim">' + esc(d) + '</span>'); });
+  // Manifest `dimensions` are a silent rubric, never shown (CLAUDE.md rule 16).
 
   var deps = '';
   if (it.requires_apps && it.requires_apps.length) {
@@ -443,7 +442,6 @@ function showDetails(kind, id, event) {
     row('CLI', (it.cli_commands || []).map(function(c){ return 'eos ' + c; })),
     row('Web', it.web_prefix),
     row('Emits', it.emits),
-    row('Wellbeing', it.dimensions),
     row('Hub panel', it.has_hub_panel ? 'yes' : ''),
     row('Configurable', it.has_settings ? 'yes' : ''),
   ].join('');

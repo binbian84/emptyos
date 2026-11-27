@@ -629,7 +629,9 @@ function renderSpendChips(dates) {
     }
     EOS_UI.statCards('spend-chips', [
         {value: noSpendMonth, label: 'No-spend days (' + thisMonth.slice(5) + ')', variant: 'success'},
-        {value: bestRun + (bestRun >= 3 ? ' 🔥' : ''), label: 'Best no-spend run (90d)', variant: 'success'},
+        // A plain count, no 🔥: FRONTEND-DESIGN-LANGUAGE §10 allows the streak,
+        // never the engagement-bait styling (same call as journal's, 2026-11-05).
+        {value: bestRun, label: 'Best no-spend run (90d)', variant: 'success'},
         {value: loggedMonth, label: 'Spend days this month', variant: 'accent'},
     ]);
 }

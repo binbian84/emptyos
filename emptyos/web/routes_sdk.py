@@ -224,13 +224,15 @@ def register_sdk_routes(server: FastAPI, kernel: Kernel) -> None:
             return JSONResponse({"error": "strings must be a list"}, status_code=400)
         # Bound the payload — UI batches are small; a huge list is abuse/error.
         strings = [s for s in strings if isinstance(s, str)][:500]
+        status: dict = {}
         try:
-            translations = await translate_cached(kernel, lang, strings)
+            translations = await translate_cached(kernel, lang, strings, status=status)
         except Exception as e:
             return JSONResponse(
                 {"error": f"translate failed: {e}", "translations": {}}, status_code=500
             )
-        return {"translations": translations}
+        # `unavailable` lets the page say the English it shows is a fallback.
+        return {"translations": translations, "unavailable": bool(status.get("unavailable"))}
 
     # --- 4D timeline (cross-app aggregator over a vault entity) ---
     # GET /api/sdk/timeline?path=<rel>     → {past, future, now}

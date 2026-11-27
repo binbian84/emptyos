@@ -739,7 +739,7 @@
         // deep pages stop feeling anonymous. App name + icon come from /api/apps
         // (resolved on the async pass below); the synchronous first paint uses
         // the id + a neutral glyph until then.
-        var links = '<a href="/" class="nav-home' + (isHome ? ' current' : '') + '" title="Home">⌂ Home</a>';
+        var links = '<a href="/" class="nav-home' + (isHome ? ' current' : '') + '" title="Home" aria-label="Home">⌂ <span class="nav-home-label">Home</span></a>';
         if (currentApp && !isHome) {
             var label = currentLabel || currentApp;
             links += '<span class="nav-crumb" title="' + escAttr(label) + '">' +

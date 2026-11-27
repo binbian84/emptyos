@@ -68,13 +68,19 @@ function renderDomainChips(){
     return;
   }
   if(sum) sum.textContent = 'Domains (' + STATE.domains.length + ')';
-  g.innerHTML = STATE.domains.map(d => {
+  var shown = kbVisibleDomains(STATE.domains, STATE.filter.domain, !!STATE.domainsExpanded);
+  var hidden = STATE.domains.length - shown.length;
+  g.innerHTML = shown.map(d => {
     var active = STATE.filter.domain === d.domain;
     return '<button class="kb-domain-chip'+(active?' active':'')+'" data-domain="'+escAttr(d.domain)+'" type="button" aria-pressed="'+(active?'true':'false')+'">' +
            esc(d.domain.replace(/-/g,' ')) +
            '<span class="kb-chip-n">'+d.total+'</span></button>';
-  }).join('');
-  g.querySelectorAll('.kb-domain-chip').forEach(el => {
+  }).join('') +
+    (hidden > 0
+      ? '<button class="kb-domain-chip kb-domain-more" type="button" data-strip-skip aria-expanded="false">+' + hidden + ' more</button>'
+      : (STATE.domainsExpanded && STATE.domains.length > KB_DOMAIN_CHIP_LIMIT
+          ? '<button class="kb-domain-chip kb-domain-more" type="button" data-strip-skip aria-expanded="true">Show fewer</button>' : ''));
+  g.querySelectorAll('.kb-domain-chip[data-domain]').forEach(el => {
     el.addEventListener('click', () => {
       var dm = el.dataset.domain;
       STATE.filter.domain = (STATE.filter.domain === dm) ? '' : dm;
@@ -82,6 +88,24 @@ function renderDomainChips(){
       renderDomainChips(); renderNotes();
     });
   });
+  var more = g.querySelector('.kb-domain-more');
+  if(more) more.addEventListener('click', () => {
+    STATE.domainsExpanded = !STATE.domainsExpanded;
+    renderDomainChips();
+  });
+}
+
+// The home row showed every domain (100+ chips on a real vault) and pushed
+// the note list below the fold (UI audit 2026-11-28). Collapsed, it shows the
+// KB_DOMAIN_CHIP_LIMIT largest domains, alphabetically, plus the active filter
+// even when it is a small one; expanded, every domain. 12 is the figure the
+// user chose (2026-11-28): about one wrapped row of chips at desktop width.
+var KB_DOMAIN_CHIP_LIMIT = 12;
+function kbVisibleDomains(domains, activeDomain, expanded){
+  if(expanded || domains.length <= KB_DOMAIN_CHIP_LIMIT) return domains;
+  var top = domains.slice().sort((a, b) => (b.total - a.total) || a.domain.localeCompare(b.domain))
+    .slice(0, KB_DOMAIN_CHIP_LIMIT).map(d => d.domain);
+  return domains.filter(d => top.indexOf(d.domain) >= 0 || d.domain === activeDomain);
 }
 
 function populateNetDomains(){

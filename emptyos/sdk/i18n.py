@@ -142,7 +142,9 @@ def save_cache(data_dir, lang: str, cache: dict) -> None:
     tmp.replace(p)
 
 
-async def translate_cached(kernel, lang: str, strings: Iterable[str]) -> dict:
+async def translate_cached(
+    kernel, lang: str, strings: Iterable[str], *, status: dict | None = None
+) -> dict:
     """Return ``{english: translated}`` for ``strings``, using + filling the cache.
 
     English passthrough and already-cached strings cost nothing; only cache
@@ -151,6 +153,11 @@ async def translate_cached(kernel, lang: str, strings: Iterable[str]) -> dict:
     twice. On any failure the original English is returned unchanged — this
     function never raises, so a missing provider degrades to English rather
     than breaking the page.
+
+    Pass ``status={}`` to learn whether that happened: it gets
+    ``unavailable = True`` when uncached strings were sent to the provider and
+    no translation came back, so a caller can say so instead of showing
+    English as if nothing were wrong.
     """
     uniq: list[str] = []
     seen: set[str] = set()
@@ -177,14 +184,20 @@ async def translate_cached(kernel, lang: str, strings: Iterable[str]) -> dict:
                 translated = getattr(result, "value", None)
             except Exception:
                 translated = None
+            added = 0
             if isinstance(translated, list) and len(translated) == len(misses):
                 for src, dst in zip(misses, translated):
                     if isinstance(dst, str) and dst:
                         cache[src] = dst
-                try:
-                    save_cache(data_dir, lang, cache)
-                except Exception:
-                    pass
+                        added += 1
+                if added:
+                    try:
+                        save_cache(data_dir, lang, cache)
+                    except Exception:
+                        pass
+            # A reply of the right length that holds no usable string is as empty as none.
+            if not added and status is not None:
+                status["unavailable"] = True
             # On failure the misses stay uncached and fall through to English.
 
         return {s: cache.get(s, s) for s in uniq}

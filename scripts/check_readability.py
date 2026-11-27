@@ -15,7 +15,7 @@ console shows the worst offenders. Opt-out: `data-readability-ignore` on any
 element exempts its subtree (inline marker beats a central allowlist).
 
 Usage:
-    python scripts/check_readability.py                       # all apps x all 6 themes
+    python scripts/check_readability.py                       # all apps x every theme
     python scripts/check_readability.py --app task --app hub  # subset of apps
     python scripts/check_readability.py --theme void-dark     # one theme
     python scripts/check_readability.py --json                # machine output
@@ -54,17 +54,18 @@ except ImportError:
 REPO = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO / "data" / "readability"
 
-THEMES = [
-    "eos", "digital-garden", "soft-light", "tatami",
-    "warm-dark", "void-dark", "nord", "forest", "deep-sea", "vino",
-]
+# Every `.theme-<id>` block in theme.css, read from the one registry. A hand
+# list here missed `miniature`, and --theme's argparse choices then refused
+# to scan it at all (UI audit 2026-11-28).
+from emptyos.sdk.theme_tokens import load as _load_theme_css, parse_themes as _parse_themes
+THEMES = list(_parse_themes(_load_theme_css()))
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--app", action="append", default=[], help="only these app ids (repeatable)")
     ap.add_argument("--theme", action="append", default=[], choices=THEMES,
-                    help="only these themes (repeatable; default all 6)")
+                    help="only these themes (repeatable; default every theme)")
     ap.add_argument("--json", action="store_true", help="print the report JSON to stdout")
     ap.add_argument("--max-apps", type=int, default=0, help="cap the number of apps (quick sample)")
     args = ap.parse_args()

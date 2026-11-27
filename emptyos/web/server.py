@@ -1529,7 +1529,9 @@ _THEME_BOOTSTRAP_TAG = (
 # Runtime UI-translation loader. Injected into every served page <head> so it
 # loads even when the browser is running a stale cached eos.js (the eos.js
 # loader is the redundant fallback). eos-i18n.js self-gates — a complete no-op
-# when ui.language=en — and is idempotent via window.__eosI18nLoaded.
+# when ui.language=en. Both copies load; the script runs once because it checks
+# window.__eosI18nStarted itself (window.__eosI18nLoaded only stops eos.js from
+# adding a second tag, not this one from running).
 # Pre-paint embed mark: a page iframed by a host shell (portal's app pane opens
 # /<id>/?embed=1) gets html.eos-embed before CSS resolves, so theme.css's
 # --eos-nav-h is 0 from the first frame instead of after eos.js runs -- which,

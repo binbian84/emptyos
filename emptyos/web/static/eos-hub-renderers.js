@@ -587,6 +587,10 @@ async function hubToggleCheck(rowEl, endpoint, index){
 }
 
   // ── Companion lanes: ② Next move · ③ Now · ④ Today · ⑤ Continue ─────────
+  // Every title a lane shows is the user's own text (an event, a task, a note
+  // name, a move and its button label, which Aura may write from them), so
+  // each carries .eos-redact-text and blurs in presentation mode. Counts and
+  // fixed labels stay readable (UI audit 2026-11-28).
   // Moved here from hub.js on 2026-10-03 at the second consumer — portal's
   // home board paints the same /hub/api/digest + /hub/api/next-move payloads
   // under its composer. Each renderer takes the HOST ELEMENT; the two hosts
@@ -647,10 +651,10 @@ async function hubToggleCheck(rowEl, endpoint, index){
       moveHtml =
         '<div class="hub-next-card tone-' + escAttr(nm.tone || 'calm') + '">' +
           '<div class="hub-next-eyebrow">Next' + prov + '</div>' +
-          '<div class="hub-next-title">' + esc(nm.title) + '</div>' +
-          (nm.why ? '<div class="hub-next-why">Suggested because: ' + esc(nm.why) + '</div>' : '') +
+          '<div class="hub-next-title eos-redact-text">' + esc(nm.title) + '</div>' +
+          (nm.why ? '<div class="hub-next-why">Suggested because: <span class="eos-redact-text">' + esc(nm.why) + '</span></div>' : '') +
           '<div class="hub-next-actions">' +
-            '<a class="eos-btn eos-btn-sm hub-next-go"' + hrefAttr(nm.action_href) + '>' + esc(nm.action_label || 'Open') + '</a>' +
+            '<a class="eos-btn eos-btn-sm hub-next-go eos-redact-text"' + hrefAttr(nm.action_href) + '>' + esc(nm.action_label || 'Open') + '</a>' +
             '<button type="button" class="hub-next-defer" data-defer="snooze" title="Hide this suggestion until later today">Snooze</button>' +
             '<button type="button" class="hub-next-defer" data-defer="dismiss" title="Dismiss this suggestion">Dismiss</button>' +
           '</div>' +
@@ -672,7 +676,7 @@ async function hubToggleCheck(rowEl, endpoint, index){
     if (!items || !items.length) { el.innerHTML = ''; return; }
     var parts = items.map(function(it){
       var time = it.time ? '<span class="hub-now-time">' + esc(it.time) + '</span>' : '';
-      return '<span class="hub-now-item">' + time + '<span class="hub-now-title">' + esc(it.title) + '</span></span>';
+      return '<span class="hub-now-item">' + time + '<span class="hub-now-title eos-redact-text">' + esc(it.title) + '</span></span>';
     }).join('<span class="hub-now-dot">·</span>');
     el.innerHTML = '<a class="hub-now" href="/calendar/"><span class="hub-now-label">Now</span>' + parts + '</a>';
   }
@@ -689,7 +693,7 @@ async function hubToggleCheck(rowEl, endpoint, index){
     var rows = '';
     if (t.tasks && t.tasks.length) {
       rows = '<div class="hub-today-tasks">' + t.tasks.map(function(x){
-        return '<a class="hub-today-task" href="/task/">' + esc(x) + '</a>';
+        return '<a class="hub-today-task eos-redact-text" href="/task/">' + esc(x) + '</a>';
       }).join('') + '</div>';
     }
     el.innerHTML = '<div class="hub-lane"><div class="hub-lane-head">Today</div>' +
@@ -705,7 +709,9 @@ async function hubToggleCheck(rowEl, endpoint, index){
       var path = (it.path || '').replace(/\\/g, '/');
       var base = path.split('/').pop().replace(/\.md$/i, '');
       var actions = (typeof EOS !== 'undefined' && EOS.noteActions) ? EOS.noteActions(path) : '';
-      return '<span class="hub-cont-item"><span class="hub-cont-name">' + esc(base) + '</span>' + actions + '</span>';
+      // noteActions repeats the name as its link text, so the actions are marked too.
+      return '<span class="hub-cont-item"><span class="hub-cont-name eos-redact-text">' + esc(base) + '</span>' +
+        (actions ? '<span class="eos-redact-text">' + actions + '</span>' : '') + '</span>';
     }).join('');
     el.innerHTML = '<div class="hub-lane"><div class="hub-lane-head">Continue</div>' +
       '<div class="hub-cont-row">' + rows + '</div></div>';

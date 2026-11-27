@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static guard: text colours must survive all six themes.
+"""Static guard: text colours must survive every theme in theme.css.
 
 The graduated form of the 2026-07-11 readability audit (see
 docs/READABILITY-AUDIT-2026-07-11.md). That audit found ~60 apps whose text was
@@ -374,7 +374,7 @@ def main() -> int:
 
     if violations:
         print(f"\n✗ {violations} text-colour violation(s) in {files} file(s).")
-        print("  Text colour must survive all 6 themes — see docs/FRONTEND-DESIGN-LANGUAGE.md §4.1.")
+        print("  Text colour must survive every theme — see docs/FRONTEND-DESIGN-LANGUAGE.md §4.1.")
         print("  Measure a page live with `?debug=readability`, or "
               "`python scripts/check_readability.py --app <id>`.")
     else:

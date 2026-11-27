@@ -20,6 +20,7 @@ Bound onto ``KBApp`` (multi-module pattern). Reaches ``self._all_notes`` (notes)
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import TYPE_CHECKING
 
@@ -99,10 +100,15 @@ async def api_fulltext_index(self, request):
     props = n.get("properties", {}) or {}
     if props.get("kind") != "reference":
         return {"error": "not a reference note", "has_fulltext": False}
-    txt = self._read_fulltext_for(props)
-    if not txt:
+    # Read + clean + parse a whole standard (IEEE 835 is 7 MB, ~0.3 s warm):
+    # off the loop.
+    def _index():
+        txt = self._read_fulltext_for(props)
+        return parse_contents(txt) if txt else None
+
+    contents = await asyncio.to_thread(_index)
+    if contents is None:
         return {"error": "no full text stored", "has_fulltext": False}
-    contents = parse_contents(txt)
     return {
         "ok": True, "slug": slug, "has_fulltext": True,
         "edition": props.get("edition"),
@@ -124,8 +130,11 @@ async def api_fulltext_section(self, request):
     if not n:
         return {"error": "not found", "slug": slug}
     props = n.get("properties", {}) or {}
-    txt = self._read_fulltext_for(props)  # already cleaned
-    if not txt:
+    def _slice():
+        txt = self._read_fulltext_for(props)  # already cleaned
+        return slice_clause_text(txt, no).strip() if txt else None
+
+    text = await asyncio.to_thread(_slice)  # the whole full text is read: off the loop
+    if text is None:
         return {"error": "no full text stored"}
-    text = slice_clause_text(txt, no).strip()
     return {"ok": True, "no": no, "text": text, "empty": not text}

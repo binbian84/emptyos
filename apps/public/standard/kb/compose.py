@@ -20,6 +20,7 @@ import from ``.app``.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import datetime
 from pathlib import Path
@@ -126,7 +127,8 @@ async def api_compose_index(self, request):
         return {"error": "not a reference note / not found", "has_clauses": False}
     contents = _contents_for(rows)
     # Chapter titles come from the archive's own TOC (clause notes don't carry them).
-    titles = self._chapter_titles(props or {})
+    # Reads + parses the whole archive: off the loop.
+    titles = await asyncio.to_thread(self._chapter_titles, props or {})
     chs = sorted({c["chapter"] for c in contents}, key=lambda x: int(x) if str(x).isdigit() else 999)
     chapters = [{"no": ch, "title": titles.get(ch) or ("Chapter " + ch)} for ch in chs]
     return {
@@ -148,18 +150,24 @@ async def api_compose_chapter(self, request):
     rows, _props = self._compose_clauses(slug)
     if rows is None:
         return {"error": "not a reference note / not found"}
-    idx = self._slug_to_path()
-    sections = []
-    for r in rows:
-        ch = str(r.get("clause") or "").split(".")[0]
-        if chapter and ch != chapter:
-            continue
-        path = idx.get(r.get("slug"))
-        body = self.vault_read_body(path) if path else ""
-        sections.append({
-            "slug": r.get("slug"), "clause": r.get("clause"),
-            "clause_title": r.get("clause_title") or "", "chapter": ch, "body": body,
-        })
+    idx = self._slug_to_path()  # the in-memory index: on the loop
+
+    def _sections():
+        # One file read per clause note in the chapter: off the loop.
+        out = []
+        for r in rows:
+            ch = str(r.get("clause") or "").split(".")[0]
+            if chapter and ch != chapter:
+                continue
+            path = idx.get(r.get("slug"))
+            body = self.vault_read_body(path) if path else ""
+            out.append({
+                "slug": r.get("slug"), "clause": r.get("clause"),
+                "clause_title": r.get("clause_title") or "", "chapter": ch, "body": body,
+            })
+        return out
+
+    sections = await asyncio.to_thread(_sections)
     return {"ok": True, "chapter": chapter, "sections": sections}
 
 
@@ -177,7 +185,8 @@ async def atomize_standard(self, reference_slug: str, *, dry_run: bool = False) 
     props = ref.get("properties", {}) or {}
     if props.get("kind") != "reference" or not props.get("standard_id"):
         return {"error": "not a reference note with a standard_id"}
-    txt = self._read_fulltext_for(props)  # cleaned verbatim archive
+    # Cleaned verbatim archive; the whole file is read, so off the loop.
+    txt = await asyncio.to_thread(self._read_fulltext_for, props)
     if not txt:
         return {"error": "reference has no readable archive (local_text/source_file)"}
     edition = str(props.get("edition") or "").strip()
@@ -201,7 +210,10 @@ async def atomize_standard(self, reference_slug: str, *, dry_run: bool = False) 
         # Same tag and the same `standard` key as the reference, or the citation
         # index files the clauses under a different standard than the document.
         extra.update({"tags": [SOURCE_TAG], "standard": str(props.get("standard") or props["standard_id"])})
-    specs = plan_atomization(
+    # Planning slices every clause out of the archive (pure CPU): off the loop.
+    # The writes below stay on the loop, since vault_create_note updates the index.
+    specs = await asyncio.to_thread(
+        plan_atomization,
         txt,
         reference_slug=reference_slug,
         reference_title=props.get("title", reference_slug),
