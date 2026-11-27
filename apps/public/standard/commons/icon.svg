@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <g data-role="paper" transform="scale(42.6666667)">
+    <path d="M3.2 5.5h8.5v14H3.2Z" fill="currentColor"/>
+  </g>
+  <g data-role="accent" transform="scale(42.6666667)">
+    <path d="M18.7 3.2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" fill="currentColor"/>
+  </g>
+  <g data-role="accent-2" transform="scale(42.6666667)">
+    <path d="M18.7 16.8a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" fill="currentColor"/>
+  </g>
+  <g data-role="ink" transform="scale(42.6666667)">
+    <path d="M3.2 5.5h8.5v14H3.2Z M5.8 9.5h3.2m-3.2 3.5h3.2 M11.7 12h2.7m0 0 2.8-5.1m-2.8 5.1 2.8 5.1 M18.7 3.2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 13.6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

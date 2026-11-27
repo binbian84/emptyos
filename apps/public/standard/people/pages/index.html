@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>People — EmptyOS</title>
+    <link rel="stylesheet" href="/static/theme.css">
+    <link rel="stylesheet" href="/static/eos-components.css">
+    <style>
+        /* Top padding for the nav comes from theme.css (var(--eos-nav-h), !important). */
+        body { padding-bottom: env(safe-area-inset-bottom); font-family: var(--font); background: var(--bg); color: var(--text); margin: 0; }
+        .wrap { max-width: 1100px; margin: 0 auto; padding: 1.2rem; }
+        h1 { font-size: 1.6rem; margin: 0 0 0.2rem; color: var(--text-heading); }
+        .subtitle { color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem; }
+
+        .toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; gap: 0.6rem; flex-wrap: wrap; }
+        /* No local primary-button hover. This page used to paint
+           `.eos-btn-primary:hover` with --accent-dim, which is not a fill
+           --accent-ink reads on: it is LIGHTER than the accent in several light
+           themes, and ink on it measures under 4.5:1 in 5 of 10 themes (3.26 in
+           the default, measured 2026-09-21). The shared hover deepens the
+           accent slightly under the same ink, 6.18:1 or better in every theme. */
+
+        /* Roster */
+        .roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.8rem; }
+        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1rem; display: flex; gap: 0.85rem; align-items: center; cursor: pointer; transition: background 0.1s, border-color 0.1s; position: relative; }
+        .card:hover { background: var(--bg-card-hover); border-color: var(--border-strong); }
+        .card.overloaded { border-left: 3px solid var(--danger); }
+        .card.busy { border-left: 3px solid var(--warning); }
+        .card.ok { border-left: 3px solid var(--success); }
+
+        .donut { --pct: 0; --band: var(--success); width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%;
+            background: conic-gradient(var(--band) calc(var(--pct) * 1%), var(--border) 0); display: grid; place-items: center; position: relative; }
+        .donut::before { content: ""; width: 38px; height: 38px; border-radius: 50%; background: var(--bg-card); position: absolute; }
+        .donut span { position: relative; font-size: 0.72rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+        .meta { flex: 1; min-width: 0; }
+        .name { font-weight: 600; color: var(--text-heading); margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .role { font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 4px; }
+        .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+        .chip { font-size: 0.68rem; background: var(--accent-bg); color: var(--accent); padding: 2px 8px; border-radius: 999px; }
+        .type-chip { font-size: 0.65rem; color: var(--text-muted); background: transparent; border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; }
+
+        .health-dot { position: absolute; top: 10px; right: 12px; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+        .health-good { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+        .health-ok { background: color-mix(in srgb, var(--warning) 15%, transparent); color: var(--warning); }
+        .health-low { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
+
+        /* Due list */
+        .due-item { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); gap: 12px; cursor: pointer; }
+        .due-item:hover { background: var(--bg-card-hover); }
+        .due-name { flex: 1; font-weight: 500; }
+        .due-days { font-size: 13px; font-weight: 600; color: var(--danger); font-family: var(--mono); }
+        .due-freq { font-size: 11px; color: var(--text-muted); }
+
+        /* Birthdays */
+        .bday-item { padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+        .bday-item:hover { background: var(--bg-card-hover); }
+
+        .empty { text-align: center; color: var(--text-muted); padding: 2rem; background: var(--bg-card); border-radius: var(--radius-lg); border: 1px dashed var(--border); }
+
+        /* Detail slide-out */
+        .detail { position: fixed; top: calc(var(--eos-nav-h, 46px) + env(safe-area-inset-top, 0px)); right: 0; bottom: 0; width: min(92vw, 460px); background: var(--bg-card); border-left: 1px solid var(--border); transform: translateX(100%); transition: transform 0.2s; padding: 1.2rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom, 0px)); overflow-y: auto; box-shadow: -8px 0 24px var(--shadow); z-index: 10; }
+        .detail.open { transform: translateX(0); }
+        .detail h2 { margin: 0 0 0.3rem; color: var(--text-heading); }
+        .detail .close { position: absolute; top: 0.4rem; right: 0.4rem; background: transparent; border: 0; color: var(--text-secondary); font-size: 1.4rem; cursor: pointer; min-width: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+        .detail-section { margin-top: 1rem; }
+        .detail-section h3 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-secondary); margin: 0 0 0.4rem; }
+        .bars { display: flex; flex-direction: column; gap: 0.3rem; }
+        .bar-row { display: grid; grid-template-columns: 90px 1fr auto; gap: 0.5rem; align-items: center; font-size: 0.78rem; }
+        .bar-track { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+        .bar-fill { height: 100%; background: var(--accent); }
+        .assignment-row { padding: 0.4rem 0; border-bottom: 1px solid var(--border); font-size: 0.82rem; display: flex; justify-content: space-between; }
+        .assignment-row .src { color: var(--text-muted); font-size: 0.72rem; }
+        .log-entry { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+        .log-date { color: var(--text-muted); font-family: var(--mono); font-size: 11px; margin-right: 8px; }
+
+        .form-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 0.6rem; }
+        .form-row label { font-size: 0.72rem; color: var(--text-secondary); }
+        .form-row input, .form-row select, .form-row textarea { background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.4rem 0.6rem; color: var(--text); font-family: inherit; }
+        .form-row input:focus, .form-row select:focus, .form-row textarea:focus { outline: none; border-color: var(--accent); }
+
+        /* Suggest cards */
+        .suggest-card { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+        .suggest-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+        .suggest-name { font-weight: 600; font-size: 15px; color: var(--text-heading); }
+        .suggest-reason { font-size: 13px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 8px; }
+        .suggest-opener { font-size: 13px; background: var(--accent-bg); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 0 8px 8px 0; margin-bottom: 12px; }
+
+        /* Delegation roster — Me + AI hero cards */
+        .section-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-secondary); margin: 1.1rem 0 0.5rem; }
+        .section-label:first-child { margin-top: 0; }
+        .hero-card { background: var(--bg-card); border: 2px solid var(--accent); border-radius: var(--radius-lg); padding: 1rem; display: flex; gap: 0.85rem; align-items: center; margin-bottom: 0.4rem; cursor: pointer; }
+        .hero-card .icon { font-size: 1.8rem; flex-shrink: 0; }
+        .hero-card .name { font-weight: 700; color: var(--text-heading); font-size: 1rem; }
+        .hero-card .you-badge { font-size: 0.65rem; background: var(--accent-bg); color: var(--accent); padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+        .hero-card .sub { font-size: 0.8rem; color: var(--text-secondary); margin-top: 2px; }
+        .ai-roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.7rem; margin-bottom: 0.4rem; }
+        .ai-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 0.8rem; display: flex; gap: 0.6rem; align-items: center; cursor: pointer; transition: background 0.1s, border-color 0.1s; }
+        .ai-card:hover { background: var(--bg-card-hover); border-color: var(--border-strong); }
+        .ai-card .icon { font-size: 1.4rem; flex-shrink: 0; }
+        .ai-card .meta { flex: 1; min-width: 0; }
+        .ai-card .name { font-weight: 600; color: var(--text-heading); font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ai-card .sub { font-size: 0.72rem; color: var(--text-secondary); }
+        /* Unavailable says so in words (aiCardSub) and with a dashed edge;
+           opacity faded the text to ~2:1 and carried the state by look alone. */
+        .ai-card.unavailable { background: transparent; border-style: dashed; }
+        .ai-card.unavailable .name { color: var(--text-muted); }
+
+        /* Delegate tab */
+        .delegate-form { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1rem; margin-bottom: 1rem; }
+        .delegate-form textarea { width: 100%; min-height: 70px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem 0.7rem; color: var(--text); font-family: inherit; resize: vertical; box-sizing: border-box; }
+        .delegate-row { display: flex; gap: 0.6rem; margin-top: 0.6rem; flex-wrap: wrap; }
+        .delegate-row input { flex: 1; min-width: 140px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.4rem 0.6rem; color: var(--text); font-family: inherit; }
+        .delegate-result { background: var(--bg-card); border: 1px solid var(--accent); border-radius: var(--radius-lg); padding: 1rem; }
+        .delegate-pick { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+        .delegate-pick .icon { font-size: 1.8rem; }
+        .delegate-pick .name { font-weight: 700; font-size: 1.05rem; color: var(--text-heading); }
+        .delegate-pick .kind { font-size: 0.72rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
+        .delegate-reason { font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 10px; }
+        .delegate-considered { font-size: 0.76rem; color: var(--text-muted); margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+        .delegate-considered .chip.picked { background: var(--accent); color: var(--bg-card); }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <h1>👥 People</h1>
+    <p class="subtitle">Team roster, capacity, and relationships — one place.</p>
+
+    <div class="eos-tabs" id="tabs">
+        <div class="eos-tab active" data-tab="roster" onclick="switchTab('roster')">Roster</div>
+        <div class="eos-tab" data-tab="relationships" onclick="switchTab('relationships')">Relationships</div>
+        <div class="eos-tab" data-tab="due" onclick="switchTab('due')">Overdue</div>
+        <div class="eos-tab" data-tab="birthdays" onclick="switchTab('birthdays')">Birthdays</div>
+        <div class="eos-tab" data-tab="delegate" onclick="switchTab('delegate')">🎯 Delegate</div>
+    </div>
+
+    <!-- Roster tab -->
+    <div id="tab-roster" class="eos-tab-content active">
+        <div class="toolbar">
+            <div id="summary" style="color:var(--text-secondary);font-size:0.85rem"></div>
+            <div style="display:flex;gap:6px">
+                <button class="eos-btn" onclick="showAISuggest()">✨ Suggest</button>
+                <button class="eos-btn" onclick="openAppSettings()" title="Settings">&#9881;</button>
+                <button class="eos-btn" onclick="openCreateAI()" title="Describe in plain English; AI fills the form">✨ AI</button>
+                <button class="eos-btn" onclick="openImportPicker()" title="Import contacts from a CSV export">⇪ Import CSV</button>
+                <input type="file" id="import-file-input" accept=".csv,text/csv" style="display:none" onchange="handleImportFile(event)">
+                <button class="eos-btn eos-btn-primary" onclick="openCreate()">＋ Add person</button>
+            </div>
+        </div>
+        <div id="me-card"></div>
+        <div class="section-label">AI models &amp; agents</div>
+        <div id="ai-roster" class="ai-roster"></div>
+        <div class="section-label">Team</div>
+        <div id="roster" class="roster"></div>
+    </div>
+
+    <!-- Delegate tab -->
+    <div id="tab-delegate" class="eos-tab-content">
+        <p class="subtitle" style="margin-top:0">Delegation: thoughtfully deciding what work to do with AI vs. doing yourself. Describe a task — you'll get one recommendation, drawn from you, your team, and the AI models/agents connected to this vault.</p>
+        <div class="delegate-form">
+            <textarea id="dg-task" placeholder="e.g. Draft next week's status update for the client…"></textarea>
+            <div class="delegate-row">
+                <input type="text" id="dg-skills" placeholder="Skills needed (optional, comma-separated)">
+                <input type="number" id="dg-hours" placeholder="Est. hours (optional)" style="max-width:140px">
+                <button class="eos-btn eos-btn-primary" onclick="submitDelegate()">Who should do this?</button>
+            </div>
+        </div>
+        <div id="delegate-result" data-ai-output="/people/api/delegation/suggest"></div>
+    </div>
+
+    <!-- Relationships tab -->
+    <div id="tab-relationships" class="eos-tab-content">
+        <div class="toolbar">
+            <input type="text" id="search" placeholder="Search by name, company, email…" oninput="renderRelationships()" style="flex:1;padding:0.5rem 0.7rem;border-radius:12px;background:var(--bg-input);border:1px solid var(--border);color:var(--text)">
+        </div>
+        <div id="relationships" class="roster"></div>
+    </div>
+
+    <!-- Overdue tab -->
+    <div id="tab-due" class="eos-tab-content">
+        <div id="due-list"></div>
+    </div>
+
+    <!-- Birthdays tab -->
+    <div id="tab-birthdays" class="eos-tab-content">
+        <div id="bday-list"></div>
+    </div>
+</div>
+
+<!-- Detail slide-out -->
+<aside class="detail" id="detail">
+    <button class="close" onclick="closeDetail()" aria-label="Close detail">×</button>
+    <h2 id="detail-name" class="eos-personal">…</h2>
+    <div id="detail-role" class="role eos-personal" style="color:var(--text-secondary)"></div>
+
+    <div class="detail-section">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:0.6rem">
+            <button class="eos-btn" onclick="composeForPerson()">✉ Draft message</button>
+            <button class="eos-btn" onclick="openLog()">📝 Quick log</button>
+            <button class="eos-btn" onclick="openChat()">💬 Chat about</button>
+            <button class="eos-btn" onclick="loadPersona()">🎭 Persona</button>
+        </div>
+    </div>
+
+    <div class="detail-section">
+        <h3>Orgs</h3>
+        <div id="detail-orgs"></div>
+    </div>
+
+    <div class="detail-section">
+        <h3>Capacity</h3>
+        <div id="detail-capacity"></div>
+    </div>
+
+    <div class="detail-section">
+        <h3>Relationship</h3>
+        <div id="detail-relationship" style="font-size:0.85rem;color:var(--text-secondary)"></div>
+    </div>
+
+    <div class="detail-section">
+        <h3>Skills</h3>
+        <div id="detail-skills" class="chips"></div>
+    </div>
+
+    <div class="detail-section">
+        <h3>By source</h3>
+        <div id="detail-by-app" class="bars"></div>
+    </div>
+
+    <div class="detail-section">
+        <h3>By role</h3>
+        <div id="detail-by-role" class="bars"></div>
+    </div>
+
+    <div class="detail-section">
+        <h3>Assignments</h3>
+        <div id="detail-assignments"></div>
+    </div>
+
+    <div class="detail-section">
+        <h3>Quick Log</h3>
+        <div id="detail-log"></div>
+    </div>
+</aside>
+
+<!-- Create person modal -->
+<div class="eos-modal-bg" id="create-bg">
+    <div class="eos-modal">
+        <div class="eos-modal-handle"></div>
+        <h3>Add person</h3>
+        <div class="form-row"><label>Name</label><input id="cr-name" type="text" autofocus></div>
+        <div class="form-row"><label>Role</label><input id="cr-role" type="text" placeholder="Design lead"></div>
+        <div class="form-row"><label>Relationship</label>
+            <select id="cr-relationship">
+                <option value="">(none)</option>
+                <option value="friend">friend</option>
+                <option value="family">family</option>
+                <option value="colleague">colleague</option>
+                <option value="acquaintance">acquaintance</option>
+            </select>
+        </div>
+        <div class="form-row"><label>Type</label>
+            <select id="cr-type">
+                <option value="internal">internal</option>
+                <option value="vendor">vendor</option>
+                <option value="client">client</option>
+                <option value="subcontractor">subcontractor</option>
+            </select>
+        </div>
+        <div class="form-row"><label>Capacity (h/week)</label><input id="cr-cap" type="number" value="40"></div>
+        <div class="form-row"><label>Skills (comma-separated)</label><input id="cr-skills" type="text" placeholder="protection, HV_design"></div>
+        <div class="form-row"><label>Birthday (YYYY-MM-DD)</label><input id="cr-birthday" type="text" placeholder="1990-03-15"></div>
+        <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:0.8rem">
+            <button class="eos-btn" onclick="closeCreate()">Cancel</button>
+            <button class="eos-btn eos-btn-primary" onclick="submitCreate()">Create</button>
+        </div>
+    </div>
+</div>
+
+<!-- Log modal -->
+<div class="eos-modal-bg" id="log-bg" onclick="if(event.target===this)closeLog()">
+    <div class="eos-modal">
+        <div class="eos-modal-handle"></div>
+        <h3>Quick Log</h3>
+        <p style="font-size:13px;color:var(--text-secondary)" id="log-for"></p>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+            <button class="eos-btn" onclick="prependEmoji('📞')">📞 Call</button>
+            <button class="eos-btn" onclick="prependEmoji('☕')">☕ Coffee</button>
+            <button class="eos-btn" onclick="prependEmoji('💬')">💬 Chat</button>
+            <button class="eos-btn" onclick="prependEmoji('🍽️')">🍽️ Meal</button>
+            <button class="eos-btn" onclick="prependEmoji('📧')">📧 Email</button>
+        </div>
+        <input type="text" id="log-text" placeholder="📞 Called about…" onkeydown="if(event.key==='Enter')submitLog()">
+        <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:0.8rem">
+            <button class="eos-btn" onclick="closeLog()">Cancel</button>
+            <button class="eos-btn eos-btn-primary" onclick="submitLog()">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- AI suggest modal -->
+<div class="eos-modal-bg" id="ai-bg" onclick="if(event.target===this)closeAI()">
+    <div class="eos-modal" style="max-width:440px">
+        <div class="eos-modal-handle"></div>
+        <h3>✨ Who to reach out to</h3>
+        <div id="ai-content" data-ai-output="/people/api/ai-suggest">Loading…</div>
+        <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:0.8rem">
+            <button class="eos-btn" onclick="showAISuggest()">Refresh</button>
+            <button class="eos-btn eos-btn-primary" onclick="closeAI()">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Chat modal -->
+<div class="eos-modal-bg" id="chat-bg" onclick="if(event.target===this)closeChat()">
+    <div class="eos-modal">
+        <div class="eos-modal-handle"></div>
+        <h3 id="chat-title">💬 Chat</h3>
+        <input type="text" id="chat-q" placeholder="Ask a question about this person…" onkeydown="if(event.key==='Enter')submitChat()">
+        <div id="chat-answer" style="margin-top:10px;font-size:13px;color:var(--text-secondary);min-height:40px"></div>
+        <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:0.8rem">
+            <button class="eos-btn" onclick="closeChat()">Close</button>
+            <button class="eos-btn eos-btn-primary" onclick="submitChat()">Ask</button>
+        </div>
+    </div>
+</div>
+
+<script src="/static/eos.js"></script>
+<script src="/static/eos-components.js"></script>
+<script src="/static/eos-compose.js"></script>
+<script>
+if (window.EOS && EOS.nav && !window.EOS_IS_EXPORT) EOS.nav('people');
+
+// Draft a relationship message for the open person via the shared compose
+// widget. Grounded in the person note (relationship, last_contact, energy).
+function composeForPerson() {
+    if (!STATE.currentId) return;
+    if (!window.EOS_COMPOSE) { EOS_UI.toast('Compose unavailable', false); return; }
+    var p = STATE.people.find(function (x) { return x.id === STATE.currentId; }) || {};
+    EOS_COMPOSE.open({
+        prefix: '/people',
+        title: 'Draft a message',
+        recipient: p.name || '',
+        ground: { person_id: STATE.currentId },
+        logLabel: 'Log on note',
+        logPayload: function (draft, sel) {
+            return { person_id: STATE.currentId, channel: sel.channel, subject: sel.subject, kind: sel.kind };
+        },
+    });
+}
+
+var STATE = { people: [], currentId: null, tab: 'roster', delegation: null, delegatePending: null };
+
+// Dark feature flag — flipped in emptyos.toml / /settings, not from the app's
+// own panel, so its absence here is deliberate:
+// settings-panel-drift: ignore people.feature.pattern-voice.enabled
+// settings-panel-drift: ignore people.feature.people-birthday-push.enabled
+var _appSettings = EOS_UI.settingsPanel({
+    id: 'people-settings-panel',
+    title: 'People Settings',
+    fields: [
+        {key: 'people.folder', label: 'Vault folder', type: 'text', default: '30_Resources/People', hint: 'Where person notes live'},
+        {key: 'people.default_capacity_hours', label: 'Default capacity (h/wk)', type: 'number', default: 40},
+        {key: 'people.overdue_alert', label: 'Overdue contact alerts', type: 'boolean', default: true},
+        {key: 'people.birthday_alert_days', label: 'Birthday alert (days before)', type: 'number', default: 7},
+    ],
+});
+function openAppSettings() { _appSettings.open(); }
+
+function bandColor(b) {
+    return b === 'overloaded' ? 'var(--danger)'
+         : b === 'busy'       ? 'var(--warning)'
+         : 'var(--success)';
+}
+var BAND_LABEL = { overloaded: 'Overloaded', busy: 'Busy', ok: 'OK' };
+var BAND_VARIANT = { overloaded: 'fail', busy: 'shelved', ok: 'pass' };
+function bandBadge(b) {
+    return b ? EOS_UI.statusBadge(BAND_LABEL[b] || b, b, BAND_VARIANT) : '';
+}
+function healthClass(h) { return h >= 70 ? 'health-good' : h >= 40 ? 'health-ok' : 'health-low'; }
+function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+
+async function loadAll() {
+    STATE.people = await fetch('/people/api/people').then(function(r){return r.json();});
+    renderRoster();
+    try {
+        STATE.delegation = await fetch('/people/api/delegation/roster').then(function(r){return r.json();});
+    } catch (e) { STATE.delegation = null; }
+    renderMeCard();
+    renderAIRoster();
+    if (STATE.tab !== 'roster') renderCurrentTab();
+}
+
+/* CSV contact import (people-contact-import) — preview/confirm, same
+   shape as requirements/dictionary import this session. */
+function openImportPicker() { document.getElementById('import-file-input').click(); }
+
+async function handleImportFile(event) {
+    var file = event.target.files && event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    var form = new FormData();
+    form.append('file', file);
+    var res = await fetch('/people/api/import/preview', { method: 'POST', body: form })
+        .then(function(r) { return r.json(); })
+        .catch(function() { return { error: 'upload failed' }; });
+    if (res.error) { if (window.EOS_UI) EOS_UI.toast(res.error, false); return; }
+    showImportPreview(res);
+}
+
+function showImportPreview(res) {
+    var s = res.summary || {};
+    var warnHtml = (res.warnings || []).map(function(w) {
+        return '<div style="color:var(--warning);font-size:0.8rem;margin-bottom:4px">⚠ ' + esc(w) + '</div>';
+    }).join('');
+    var rowsHtml = (res.rows || []).slice(0, 200).map(function(r, i) {
+        return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)">' +
+            '<input type="checkbox" class="import-row-check" data-idx="' + i + '"' + (r.duplicate ? '' : ' checked') + '>' +
+            '<span style="flex:1;font-size:0.85rem">' + esc(r.name) +
+                (r.company ? ' <span style="color:var(--text-muted)">· ' + esc(r.company) + '</span>' : '') +
+                (r.email ? ' <span style="color:var(--text-muted)">· ' + esc(r.email) + '</span>' : '') +
+            '</span>' +
+            (r.duplicate ? '<span style="font-size:0.75rem;color:var(--text-muted)">already in roster</span>' : '') +
+        '</div>';
+    }).join('') || '<div class="eos-empty">No importable rows</div>';
+
+    window._importRows = res.rows || [];
+    EOS_UI.modal({
+        title: 'Import contacts',
+        width: '560px',
+        body:
+            '<div style="margin-bottom:10px;font-size:0.85rem;color:var(--text-secondary)">' +
+                (s.total || 0) + ' rows found — ' + (s.new || 0) + ' new, ' + (s.duplicate || 0) + ' already in roster' +
+                (s.skipped ? ', ' + s.skipped + ' skipped (no name)' : '') +
+            '</div>' +
+            warnHtml +
+            '<div style="max-height:340px;overflow-y:auto;border-top:1px solid var(--border)">' + rowsHtml + '</div>' +
+            '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
+                '<button class="eos-btn" onclick="EOS_UI.closeModal()">Cancel</button>' +
+                '<button class="eos-btn eos-btn-primary" onclick="confirmImport()">Import selected</button>' +
+            '</div>',
+    });
+}
+
+async function confirmImport() {
+    var checks = document.querySelectorAll('.import-row-check:checked');
+    var rows = Array.prototype.slice.call(checks).map(function(c) {
+        return window._importRows[parseInt(c.getAttribute('data-idx'), 10)];
+    }).filter(Boolean);
+    if (!rows.length) { if (window.EOS_UI) EOS_UI.toast('No rows selected', false); return; }
+    var res = await EOS.apiSafe('/people/api/import/confirm', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ rows: rows }),
+    });
+    if (res && res.error) { if (window.EOS_UI) EOS_UI.toast(res.error, false); return; }
+    EOS_UI.closeModal();
+    if (window.EOS_UI) EOS_UI.toast('Imported ' + res.imported + ' contact' + (res.imported === 1 ? '' : 's') + (res.skipped ? ' (' + res.skipped + ' skipped)' : ''), true);
+    loadAll();
+}
+
+/* Me + AI roster — the delegation hero cards */
+function renderMeCard() {
+    var el = document.getElementById('me-card');
+    var me = STATE.delegation && STATE.delegation.me;
+    if (!me || !me.exists) {
+        el.innerHTML = '<div class="hero-card" onclick="switchTab(\'delegate\')">' +
+            '<div class="icon">⭐</div><div class="meta">' +
+            '<div class="name">You <span class="you-badge">Me</span></div>' +
+            '<div class="sub">No profile yet — jot goals/values in your _me.md and they\'ll show up here.</div>' +
+            '</div></div>';
+        return;
+    }
+    var bits = [];
+    if (me.life_stage) bits.push(esc(me.life_stage));
+    if (me.goals && me.goals.length) bits.push('focus: ' + me.goals.slice(0,2).map(esc).join(', '));
+    el.innerHTML = '<div class="hero-card" onclick="switchTab(\'delegate\')">' +
+        '<div class="icon">⭐</div><div class="meta">' +
+        '<div class="name">'+esc(me.name || 'You')+' <span class="you-badge">Me</span></div>' +
+        '<div class="sub">'+(bits.join(' · ') || 'Doing the work yourself')+'</div>' +
+        '</div></div>';
+}
+
+function aiCardIcon(a) {
+    if (a.kind === 'ai_model') return '🤖';
+    if (a.subkind === 'companion') return '🎙️';
+    return '⚙️';
+}
+function aiCardSub(a) {
+    if (a.kind === 'ai_model') {
+        var loc = a.is_cloud ? (a.cost_per_1k ? ('☁ ~$'+a.cost_per_1k+'/1K') : '☁ free') : '🔒 local, free';
+        return (a.domain ? esc(a.domain) + ' · ' : '') + loc + (a.available ? '' : ' · not available');
+    }
+    if (a.subkind === 'companion') return 'Voice companion';
+    return (a.role ? esc(a.role) : 'Staff agent') + (a.enabled === false ? ' · off' : '');
+}
+function renderAIRoster() {
+    var el = document.getElementById('ai-roster');
+    var d = STATE.delegation;
+    var items = d ? [].concat(d.ai_models || [], d.ai_agents || []) : [];
+    if (!items.length) {
+        el.innerHTML = '<div style="color:var(--text-muted);font-size:0.8rem">No AI providers or agents connected yet.</div>';
+        return;
+    }
+    el.innerHTML = items.map(function(a) {
+        var unavailable = a.kind === 'ai_model' && !a.available;
+        return '<div class="ai-card'+(unavailable ? ' unavailable' : '')+'" title="Click for details" onclick="openAICard(' + escAttr(JSON.stringify(a.id)) + ')">' +
+            '<div class="icon">'+aiCardIcon(a)+'</div>' +
+            '<div class="meta"><div class="name">'+esc(a.name)+'</div>' +
+            '<div class="sub">'+aiCardSub(a)+'</div></div></div>';
+    }).join('');
+}
+
+function openAICard(id) {
+    var d = STATE.delegation;
+    var items = d ? [].concat(d.ai_models || [], d.ai_agents || []) : [];
+    var a = items.find(function(x){ return x.id === id; });
+    if (!a) return;
+    var rows = [];
+    var openHref = '';
+    if (a.kind === 'ai_model') {
+        rows.push(['Domain', a.domain || 'general']);
+        rows.push(['Location', a.is_cloud ? 'Cloud' : 'Local (on-device)']);
+        rows.push(['Cost', !a.is_cloud ? 'free' : (a.cost_per_1k ? ('~$'+a.cost_per_1k+' / 1K tokens') : 'free')]);
+        rows.push(['Model', a.model || '—']);
+        rows.push(['Available', a.available ? 'Yes' : 'No']);
+        openHref = '/system?capability=think';
+    } else if (a.subkind === 'companion') {
+        rows.push(['Type', 'Voice companion']);
+        rows.push(['Talk to it via', 'Aura']);
+        openHref = '/voice-assistant/';
+    } else {
+        rows.push(['Role', a.role || '—']);
+        rows.push(['Enabled', a.enabled ? 'Yes' : 'No']);
+        rows.push(['Watches', (a.observe_apps || []).join(', ') || '—']);
+        rows.push(['Can act on', (a.action_apps || []).join(', ') || '—']);
+        openHref = '/staff/#' + encodeURIComponent(String(a.id).replace(/^staff:/, ''));
+    }
+    var body = rows.map(function(r) {
+        return '<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);font-size:0.85rem">' +
+            '<span style="color:var(--text-secondary)">'+esc(r[0])+'</span><span style="text-align:right">'+esc(String(r[1]))+'</span></div>';
+    }).join('') + '<div style="margin-top:12px;text-align:right"><a class="eos-btn eos-btn-sm" href="'+escAttr(openHref)+'">Open →</a></div>';
+    EOS_UI.modal({ title: aiCardIcon(a) + ' ' + a.name, body: body });
+}
+
+/* Delegate — the "who/what should do this" routing helper */
+async function submitDelegate() {
+    var task = document.getElementById('dg-task').value.trim();
+    if (!task) { EOS_UI.toast('Describe the task first', false); return; }
+    var skills = document.getElementById('dg-skills').value.trim();
+    var hours = document.getElementById('dg-hours').value.trim();
+    var body = { task: task };
+    if (skills) body.skills = skills;
+    if (hours) body.hours = parseFloat(hours) || undefined;
+    await runDelegate(body);
+}
+
+async function runDelegate(body) {
+    var resultEl = document.getElementById('delegate-result');
+    resultEl.innerHTML = '<div style="color:var(--text-secondary);font-size:0.85rem">Thinking…</div>';
+    var r = await EOS.post('/people/api/delegation/suggest', body);
+    if (r.error) {
+        resultEl.innerHTML = EOS_UI.errorState ? EOS_UI.errorState({message: r.error}) : ('<div>'+esc(r.error)+'</div>');
+        return;
+    }
+    if (r.needs_clarification) { renderClarify(r, body); return; }
+    renderDelegateResult(r);
+}
+
+// Problem-awareness gate: the backend only asks when it genuinely can't tell
+// who should own the task; one answer folds into the task text and re-routes
+// (skip_clarify=true so it can't loop forever on a still-vague answer).
+function renderClarify(r, priorBody) {
+    var el = document.getElementById('delegate-result');
+    el.innerHTML = '<div class="delegate-result">' +
+        '<div style="font-weight:600;color:var(--text-heading);margin-bottom:6px">One thing first —</div>' +
+        '<div class="delegate-reason">'+esc(r.question || 'Can you say more about this task?')+'</div>' +
+        '<textarea id="dg-clarify-answer" placeholder="Your answer…" style="width:100%;min-height:50px;margin-top:6px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius);padding:0.5rem 0.7rem;color:var(--text);font-family:inherit;box-sizing:border-box"></textarea>' +
+        '<div style="display:flex;justify-content:flex-end;margin-top:8px">' +
+        '<button class="eos-btn eos-btn-primary" onclick="submitClarify()">Continue</button></div></div>';
+    STATE.delegatePending = { body: priorBody, task: r.task || priorBody.task };
+    var ta = document.getElementById('dg-clarify-answer');
+    if (ta) ta.focus();
+}
+
+async function submitClarify() {
+    var answer = document.getElementById('dg-clarify-answer').value.trim();
+    if (!answer || !STATE.delegatePending) return;
+    var body = Object.assign({}, STATE.delegatePending.body);
+    body.task = STATE.delegatePending.task + '\n\nClarification: ' + answer;
+    body.skip_clarify = true;
+    STATE.delegatePending = null;
+    await runDelegate(body);
+}
+
+function renderDelegateResult(r) {
+    var resultEl = document.getElementById('delegate-result');
+    var kindIcon = {self: '⭐', human: '👤', ai_model: '🤖', ai_agent: '🎙️'};
+    var pick = r.pick || {};
+    var considered = (r.considered || []).map(function(c) {
+        return '<span class="chip'+(c.id === pick.id ? ' picked' : '')+'">'+(kindIcon[c.kind]||'')+' '+esc(c.name)+'</span>';
+    }).join('');
+    resultEl.innerHTML = '<div class="delegate-result">' +
+        '<div class="delegate-pick"><div class="icon">'+(kindIcon[pick.kind]||'🎯')+'</div><div>' +
+        '<div class="name">'+esc(pick.name || '?')+'</div>' +
+        '<div class="kind">'+esc(pick.kind || '')+'</div></div></div>' +
+        (r.reasoning ? '<div class="delegate-reason">'+esc(r.reasoning)+'</div>' : '') +
+        (considered ? '<div class="delegate-considered">'+considered+'</div>' : '') +
+        '</div>';
+}
+
+function renderRoster() {
+    var el = document.getElementById('roster');
+    if (!STATE.people.length) {
+        el.innerHTML = EOS_UI.emptyState({icon:'👥', message:'No people yet. Click "Add person" to start.'});
+        document.getElementById('summary').textContent = '';
+        return;
+    }
+    var overloaded = STATE.people.filter(function(p){return p.band === 'overloaded';}).length;
+    document.getElementById('summary').textContent =
+        STATE.people.length + ' people · ' + overloaded + ' overloaded';
+
+    el.innerHTML = STATE.people.map(function(p) {
+        var pct = Math.round((p.load_ratio || 0) * 100);
+        var donut = '<div class="donut" style="--pct:'+Math.min(pct,100)+'; --band:'+bandColor(p.band)+'"><span>'+pct+'%</span></div>';
+        var skills = (p.skills || []).slice(0,3).map(function(s){return '<span class="chip">'+esc(s)+'</span>';}).join('');
+        var typeChip = p.type !== 'internal' ? '<span class="type-chip">'+esc(p.type)+'</span>' : '';
+        return '<div class="card '+escAttr(p.band)+'" onclick="openDetail(' + escAttr(JSON.stringify(p.id)) + ')">' +
+            donut +
+            '<div class="meta">' +
+                '<div class="name eos-personal">'+esc(p.name)+' '+typeChip+'</div>' +
+                '<div class="role eos-personal">'+(p.role ? esc(p.role) : '&nbsp;')+' '+bandBadge(p.band)+'</div>' +
+                '<div class="chips">'+skills+'</div>' +
+            '</div></div>';
+    }).join('');
+}
+
+function renderRelationships() {
+    var q = (document.getElementById('search').value || '').toLowerCase().trim();
+    var el = document.getElementById('relationships');
+    var items = STATE.people.filter(function(p) {
+        if (!q) return true;
+        var hay = (p.name + ' ' + (p.company||'') + ' ' + (p.email||'') + ' ' + (p.relationship||'')).toLowerCase();
+        return hay.indexOf(q) >= 0;
+    });
+    if (!items.length) {
+        el.innerHTML = EOS_UI.emptyState({icon:'🔍', message: q ? 'No matches.' : 'No relationship data yet.'});
+        return;
+    }
+    el.innerHTML = items.map(function(p) {
+        var health = p.health_score || 50;
+        var rel = p.relationship ? '<span class="chip">'+esc(p.relationship)+'</span>' : '';
+        var last = p.last_contact ? '<div style="font-size:11px;color:var(--text-muted)">last: '+esc(p.last_contact)+'</div>' : '';
+        return '<div class="card" onclick="openDetail(' + escAttr(JSON.stringify(p.id)) + ')">' +
+            '<div class="meta">' +
+                '<div class="name eos-personal">'+esc(p.name)+'</div>' +
+                '<div class="role eos-personal">'+((p.company || p.role) ? esc(p.company || p.role) : '&nbsp;')+'</div>' +
+                '<div class="chips">'+rel+'</div>' +
+                last +
+            '</div>' +
+            '<div class="health-dot '+healthClass(health)+'">'+health+'</div>' +
+        '</div>';
+    }).join('');
+}
+
+async function renderDue() {
+    var due = await fetch('/people/api/due').then(function(r){return r.json();});
+    var el = document.getElementById('due-list');
+    if (!due || !due.length) {
+        el.innerHTML = EOS_UI.emptyState({icon:'✅', message:'No overdue contacts. You\'re caught up.'});
+        return;
+    }
+    el.innerHTML = due.map(function(p) {
+        return '<div class="due-item" onclick="openDetail(' + escAttr(JSON.stringify(p.id)) + ')">' +
+            '<div class="due-name eos-personal">'+esc(p.name)+
+                '<div class="due-freq">'+esc(p.contact_frequency || '')+' · last '+esc(p.last_contact || 'never')+'</div>' +
+            '</div>' +
+            '<div class="due-days">'+p.days_overdue+'d</div>' +
+        '</div>';
+    }).join('');
+}
+
+async function renderBirthdays() {
+    var list = await fetch('/people/api/birthdays?days=60').then(function(r){return r.json();});
+    var el = document.getElementById('bday-list');
+    if (!list || !list.length) {
+        el.innerHTML = EOS_UI.emptyState({icon:'🎂', message:'No birthdays in the next 60 days.'});
+        return;
+    }
+    el.innerHTML = list.map(function(b) {
+        var label = b.days_until === 0 ? 'TODAY!' : 'in ' + b.days_until + 'd';
+        if (b.turning) label += ' · turns ' + b.turning;
+        return '<div class="bday-item" onclick="openDetail(' + escAttr(JSON.stringify(b.id)) + ')">' +
+            '<div class="eos-personal"><strong>🎂 '+esc(b.name)+'</strong><div style="font-size:11px;color:var(--text-muted)">'+esc(b.birthday)+'</div></div>' +
+            '<div style="color:var(--accent);font-weight:600">'+label+'</div>' +
+        '</div>';
+    }).join('');
+}
+
+function switchTab(tab) {
+    STATE.tab = tab;
+    document.querySelectorAll('.eos-tab').forEach(function(t){t.classList.toggle('active', t.dataset.tab === tab);});
+    document.querySelectorAll('.eos-tab-content').forEach(function(c){c.classList.remove('active');});
+    var content = document.getElementById('tab-'+tab);
+    if (content) content.classList.add('active');
+    renderCurrentTab();
+}
+
+function renderCurrentTab() {
+    if (STATE.tab === 'relationships') renderRelationships();
+    else if (STATE.tab === 'due') renderDue();
+    else if (STATE.tab === 'birthdays') renderBirthdays();
+}
+
+async function openDetail(id) {
+    STATE.currentId = id;
+    if (typeof _route !== 'undefined') _route.set(id, {silent: true});
+    // Open immediately with the name we already know from the roster, so a
+    // stalled/failed workload fetch never leaves a dead click nor shows the
+    // previously-opened person's content. Real data hydrates below.
+    var known = STATE.people.find(function(x){ return x.id === id; }) || {};
+    document.getElementById('detail-name').textContent = known.name || '…';
+    document.getElementById('detail-role').textContent = (known.role || '') + (known.type && known.type !== 'internal' ? ' · ' + known.type : '');
+    document.getElementById('detail-capacity').innerHTML = '<span style="color:var(--text-muted);font-size:0.85rem">loading…</span>';
+    document.getElementById('detail').classList.add('open');
+    // Load workload (capacity + assignments)
+    var wl = await fetch('/people/api/people/'+encodeURIComponent(id)+'/workload').then(function(r){return r.json();});
+    if (wl.error) {
+        document.getElementById('detail-capacity').innerHTML = '<span style="color:var(--danger);font-size:0.85rem">'+esc(wl.error)+'</span>';
+        EOS_UI.toast(wl.error, false);
+        return;
+    }
+    var p = wl.person;
+    // 4D-timeline auto-mount: see .claude/rules/app-ui-patterns.md
+    if (wl._vault_path) {
+        var detailAside = document.getElementById('detail');
+        if (detailAside) detailAside.setAttribute('data-entity-path', wl._vault_path);
+    }
+    document.getElementById('detail-name').textContent = p.name;
+    document.getElementById('detail-role').textContent = (p.role || '') + (p.type !== 'internal' ? ' · ' + p.type : '');
+    var pct = Math.round((p.load_ratio || 0) * 100);
+    document.getElementById('detail-capacity').innerHTML =
+        '<div style="font-size:0.9rem">' + p.load_hours + 'h assigned / ' + p.capacity_hours_per_week + 'h capacity — <strong style="color:'+bandColor(p.band)+'">' + pct + '%</strong></div>';
+
+    // Orgs — load independently; quiet if orgs app is uninstalled.
+    var orgsEl = document.getElementById('detail-orgs');
+    orgsEl.innerHTML = '<span style="color:var(--text-muted);font-size:0.8rem">loading…</span>';
+    (async function() {
+        try {
+            var res = await fetch('/orgs/api/memberships?person_id=' + encodeURIComponent(id));
+            if (!res.ok) throw new Error('orgs app unavailable');
+            var data = await res.json();
+            var rows = (data.memberships || []).filter(function(m) { return !(m.left || '').trim(); });
+            if (!rows.length) {
+                orgsEl.innerHTML = '<span style="color:var(--text-muted);font-size:0.8rem">(not a member of any org)</span>';
+                return;
+            }
+            orgsEl.innerHTML = rows.map(function(m) {
+                var name = m.org_name || m.org_id;
+                var role = m.role ? ' — ' + esc(m.role) : '';
+                var joined = m.joined ? ' <span style="color:var(--text-muted);font-size:11px">joined ' + esc(m.joined) + '</span>' : '';
+                var kind = m.org_kind ? ' <span class="chip" style="font-size:10px">' + esc(m.org_kind) + '</span>' : '';
+                return '<div style="margin-bottom:6px;font-size:0.85rem">' +
+                    '<a href="/orgs/#org/' + escAttr(m.org_id) + '" style="color:var(--accent)">' + esc(name) + '</a>' +
+                    kind + role + joined +
+                '</div>';
+            }).join('');
+        } catch (e) {
+            orgsEl.innerHTML = EOS_UI.errorState({message: '(orgs app unavailable)'});
+        }
+    })();
+    document.getElementById('detail-skills').innerHTML = (p.skills || []).map(function(s){return '<span class="chip">'+esc(s)+'</span>';}).join('') || '<span style="color:var(--text-muted);font-size:0.8rem">(none)</span>';
+
+    // Relationship panel
+    var relBits = [];
+    if (p.relationship) relBits.push('<strong>'+esc(p.relationship)+'</strong>');
+    if (p.company) relBits.push(esc(p.company));
+    if (p.energy) relBits.push('energy: '+esc(p.energy));
+    if (p.trust_level) relBits.push('trust: '+esc(p.trust_level));
+    if (p.last_contact) relBits.push('last: '+esc(p.last_contact));
+    if (p.birthday) relBits.push('🎂 '+esc(p.birthday));
+    var health = p.health_score || 0;
+    var healthHtml = '<span class="health-dot '+healthClass(health)+'" style="position:static;display:inline-flex;width:22px;height:22px;font-size:10px;margin-right:6px">'+health+'</span>';
+    document.getElementById('detail-relationship').innerHTML = (relBits.length ? healthHtml + relBits.join(' · ') : '<span style="color:var(--text-muted);font-size:0.8rem">(no relationship data)</span>');
+
+    var cap = p.capacity_hours_per_week || 1;
+    document.getElementById('detail-by-app').innerHTML = renderBars(wl.by_app, cap);
+    document.getElementById('detail-by-role').innerHTML = renderBars(wl.by_role, cap);
+    document.getElementById('detail-assignments').innerHTML = (wl.assignments || []).map(function(a) {
+        return '<div class="assignment-row"><span>'+esc(a.item.title || a.item.id)+'</span><span class="src">'+esc(a.item.app)+' · '+esc(a.role)+' · '+a.weight_hours+'h</span></div>';
+    }).join('') || '<div style="color:var(--text-muted);font-size:0.8rem">(no assignments)</div>';
+
+    // Quick log
+    try {
+        var prof = await fetch('/people/api/people/'+encodeURIComponent(id)+'/profile').then(function(r){return r.json();});
+        var log = (prof && prof.quick_log) || [];
+        var logEl = document.getElementById('detail-log');
+        if (!log.length) {
+            logEl.innerHTML = '<div style="color:var(--text-muted);font-size:0.8rem">(no entries)</div>';
+        } else {
+            logEl.innerHTML = log.slice(-10).reverse().map(function(e){
+                return '<div class="log-entry"><span class="log-date">'+esc(e.date)+'</span>'+esc(e.text)+'</div>';
+            }).join('');
+        }
+    } catch (e) { /* quiet */ }
+}
+function renderBars(obj, cap) {
+    var keys = Object.keys(obj || {});
+    if (!keys.length) return '<div style="color:var(--text-muted);font-size:0.8rem">(none)</div>';
+    return keys.map(function(k) {
+        var v = obj[k];
+        var pct = Math.min(100, Math.round(v / cap * 100));
+        return '<div class="bar-row"><span>'+esc(k)+'</span><div class="bar-track"><div class="bar-fill" style="width:'+pct+'%"></div></div><span>'+v+'h</span></div>';
+    }).join('');
+}
+function closeDetail() {
+    document.getElementById('detail').classList.remove('open');
+    STATE.currentId = null;
+    if (typeof _route !== 'undefined') _route.clear();
+}
+
+/* Create — AI form-fill path */
+function openCreateAI() {
+    var schema = [
+        {key: 'name', label: 'Name', type: 'text', required: true},
+        {key: 'role', label: 'Role', type: 'text', placeholder: 'e.g. Design lead'},
+        {key: 'relationship', label: 'Relationship', type: 'select', options: ['friend','family','colleague','acquaintance']},
+        {key: 'type', label: 'Type', type: 'select', options: ['internal','vendor','client','subcontractor']},
+        {key: 'capacity_hours_per_week', label: 'Capacity (h/week)', type: 'number'},
+        {key: 'skills', label: 'Skills (comma-separated)', type: 'text'},
+        {key: 'birthday', label: 'Birthday (YYYY-MM-DD)', type: 'text'},
+    ];
+    var submit = async function(vals) {
+        if (!vals.name) { EOS_UI.toast('Name required', false); return; }
+        var body = {
+            name: String(vals.name || '').trim(),
+            role: String(vals.role || '').trim(),
+            type: vals.type || 'internal',
+            relationship: vals.relationship || '',
+            birthday: String(vals.birthday || '').trim(),
+            capacity_hours_per_week: parseFloat(vals.capacity_hours_per_week) || 40,
+            skills: typeof vals.skills === 'string'
+                ? vals.skills.split(',').map(function(s){return s.trim();}).filter(Boolean)
+                : (Array.isArray(vals.skills) ? vals.skills : []),
+        };
+        var r = await EOS.post('/people/api/people', body);
+        if (r.error) { EOS_UI.toast(r.error, false); throw new Error(r.error); }
+        EOS_UI.toast('Person added');
+        await loadAll();
+    };
+    EOS_UI.aiFormFill({
+        title: '+ Add person',
+        intro: "Tell me about them — name, role, how you know them (friend / colleague / family), what they're good at. I'll fill the form as you talk.",
+        schema: schema,
+        initial: {type: 'internal', capacity_hours_per_week: 40},
+        submitLabel: 'Add person',
+        onSubmit: submit,
+        onManual: function() {
+            // Fall back to the existing inline modal — it's already wired up.
+            openCreate();
+        },
+    });
+}
+
+/* Create */
+function openCreate() { document.getElementById('create-bg').classList.add('show'); }
+function closeCreate() { document.getElementById('create-bg').classList.remove('show'); }
+async function submitCreate() {
+    var skills = (document.getElementById('cr-skills').value || '').split(',').map(function(s){return s.trim();}).filter(Boolean);
+    var body = {
+        name: document.getElementById('cr-name').value.trim(),
+        role: document.getElementById('cr-role').value.trim(),
+        type: document.getElementById('cr-type').value,
+        relationship: document.getElementById('cr-relationship').value,
+        birthday: document.getElementById('cr-birthday').value.trim(),
+        capacity_hours_per_week: parseFloat(document.getElementById('cr-cap').value) || 40,
+        skills: skills,
+    };
+    if (!body.name) return;
+    var r = await EOS.post('/people/api/people', body);
+    if (r.error) { EOS_UI.toast(r.error, false); return; }
+    closeCreate();
+    ['cr-name','cr-role','cr-skills','cr-birthday'].forEach(function(id){document.getElementById(id).value = '';});
+    await loadAll();
+}
+
+/* Log */
+function openLog() {
+    if (!STATE.currentId) return;
+    var p = STATE.people.find(function(x){return x.id === STATE.currentId;}) || {};
+    document.getElementById('log-for').textContent = 'For ' + (p.name || STATE.currentId);
+    document.getElementById('log-text').value = '';
+    document.getElementById('log-bg').classList.add('show');
+    setTimeout(function(){document.getElementById('log-text').focus();}, 50);
+}
+function closeLog() { document.getElementById('log-bg').classList.remove('show'); }
+function prependEmoji(e) {
+    var i = document.getElementById('log-text');
+    i.value = e + ' ' + i.value;
+    i.focus();
+}
+async function submitLog() {
+    var text = document.getElementById('log-text').value.trim();
+    if (!text || !STATE.currentId) return;
+    var r = await EOS.post(
+        '/people/api/people/'+encodeURIComponent(STATE.currentId)+'/log',
+        {text: text}
+    );
+    if (r.error) { EOS_UI.toast(r.error, false); return; }
+    closeLog();
+    EOS_UI.toast('Logged.');
+    openDetail(STATE.currentId);
+}
+
+/* AI Suggest */
+async function showAISuggest() {
+    document.getElementById('ai-bg').classList.add('show');
+    document.getElementById('ai-content').textContent = 'Thinking…';
+    try {
+        var r = await fetch('/people/api/ai-suggest', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})
+            .then(function(r){return r.json();});
+        var items = (r && r.suggestions) || [];
+        if (!items.length) {
+            document.getElementById('ai-content').innerHTML = EOS_UI.emptyState({message: r.error || 'No suggestions available.'});
+            return;
+        }
+        document.getElementById('ai-content').innerHTML = items.map(function(s) {
+            return '<div class="suggest-card">' +
+                '<div class="suggest-top"><div class="suggest-name">'+esc(s.name)+'</div>' +
+                    '<div style="color:var(--text-muted);font-size:11px">'+esc(s.action || '')+'</div></div>' +
+                '<div class="suggest-reason">'+esc(s.reason || '')+'</div>' +
+                (s.opener ? '<div class="suggest-opener">'+esc(s.opener)+'</div>' : '') +
+                (s.id ? '<button class="eos-btn" onclick="closeAI();openDetail(' + escAttr(JSON.stringify(s.id)) + ')">Open →</button>' : '') +
+            '</div>';
+        }).join('');
+    } catch (e) {
+        document.getElementById('ai-content').innerHTML = EOS_UI.errorState ? EOS_UI.errorState({message: String(e)}) : '<div>Error.</div>';
+    }
+}
+function closeAI() { document.getElementById('ai-bg').classList.remove('show'); }
+
+/* Chat */
+function openChat() {
+    if (!STATE.currentId) return;
+    var p = STATE.people.find(function(x){return x.id === STATE.currentId;}) || {};
+    document.getElementById('chat-title').textContent = '💬 Chat about ' + (p.name || STATE.currentId);
+    document.getElementById('chat-q').value = '';
+    var ans = document.getElementById('chat-answer');
+    ans.textContent = '';
+    // Scoped to this person's chat route: the bare /people/api/people/ prefix
+    // would also catch /log, /workload and /profile responses.
+    ans.setAttribute('data-ai-output', '/people/api/people/' + encodeURIComponent(STATE.currentId) + '/chat');
+    document.getElementById('chat-bg').classList.add('show');
+    setTimeout(function(){document.getElementById('chat-q').focus();}, 50);
+}
+function closeChat() { document.getElementById('chat-bg').classList.remove('show'); }
+async function submitChat() {
+    var q = document.getElementById('chat-q').value.trim();
+    if (!q || !STATE.currentId) return;
+    document.getElementById('chat-answer').textContent = 'Thinking…';
+    var r = await fetch('/people/api/people/'+encodeURIComponent(STATE.currentId)+'/chat', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({question: q})
+    }).then(function(r){return r.json();});
+    document.getElementById('chat-answer').textContent = r.error ? ('Error: '+r.error) : (r.answer || '(no answer)');
+}
+
+async function loadPersona() {
+    if (!STATE.currentId) return;
+    EOS_UI.toast('Loading persona…');
+    var r = await fetch('/people/api/people/'+encodeURIComponent(STATE.currentId)+'/persona').then(function(r){return r.json();});
+    if (r.error) { EOS_UI.toast(r.error, false); return; }
+    EOS_UI.modal({
+        title: '🎭 ' + (r.name || ''),
+        body: '<div style="white-space:pre-wrap;line-height:1.5">'+esc(r.persona || '(empty)')+'</div>',
+    });
+}
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        if (document.getElementById('create-bg').classList.contains('show')) return closeCreate();
+        if (document.getElementById('log-bg').classList.contains('show')) return closeLog();
+        if (document.getElementById('chat-bg').classList.contains('show')) return closeChat();
+        if (document.getElementById('ai-bg').classList.contains('show')) return closeAI();
+        closeDetail();
+    }
+});
+
+var _route = EOS_UI.hashRoute({
+    onShow: function(id) { openDetail(id); },
+    onHide: function() { closeDetail(); },
+});
+
+loadAll().then(function() { _route.init(); });
+</script>
+</body>
+</html>

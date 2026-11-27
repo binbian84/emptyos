@@ -1,0 +1,194 @@
+[
+ {
+  "name": "ascii line, fractional start and end",
+  "digest_path": "30_Resources/Web-Clips/PLAYWRIGHT-TEST-t1-video-b.md",
+  "video_id": "PLAYWRTSTB1",
+  "index": 2,
+  "line": {
+   "text": "Lanterns drift past the eastern pier at dusk.",
+   "start": 12.375,
+   "duration": 1.25
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTB1&t=12.375&end=13.625&cue=2-lspvm#30_Resources%2FWeb-Clips%2FPLAYWRIGHT-TEST-t1-video-b.md"
+ },
+ {
+  "name": "integral start, CJK and an emoji (surrogate pair)",
+  "digest_path": "30_Resources/Web-Clips/Bank (example) 风.md",
+  "video_id": "PLAYWRTSTA1",
+  "index": 3,
+  "line": {
+   "text": "风起了 🌊 Café",
+   "start": 48,
+   "duration": 1.5
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTA1&t=48&end=49.5&cue=3-reqh6j#30_Resources%2FWeb-Clips%2FBank%20%28example%29%20%E9%A3%8E.md"
+ },
+ {
+  "name": "no duration leaves out end",
+  "digest_path": "30_Resources/Web-Clips/a~b's*!.md",
+  "video_id": "Ab-_09xyzQW",
+  "index": 0,
+  "line": {
+   "text": "Hello",
+   "start": 0,
+   "duration": null
+  },
+  "expected": "/video-digest/?v=Ab-_09xyzQW&t=0&cue=0-1w2u0qz#30_Resources%2FWeb-Clips%2Fa~b's*!.md"
+ },
+ {
+  "name": "end rounded to nine decimals",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 7,
+  "line": {
+   "text": "  spaced   text  ",
+   "start": 1.1,
+   "duration": 2.2
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=1.1&end=3.3&cue=7-lx0zcq#x.md"
+ },
+ {
+  "name": "a start below 1e-4 stays a plain decimal",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 1,
+  "line": {
+   "text": "tiny",
+   "start": 0.00005,
+   "duration": 0.5
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=0.00005&end=0.50005&cue=1-qz0bqj#x.md"
+ },
+ {
+  "name": "a sub-nanosecond duration has no end",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 5,
+  "line": {
+   "text": "blink",
+   "start": 5,
+   "duration": 1e-10
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=5&cue=5-21q1zd#x.md"
+ },
+ {
+  "name": "odd characters in a video id are encoded as URLSearchParams does",
+  "digest_path": "x.md",
+  "video_id": "a~b *c&d",
+  "index": 6,
+  "line": {
+   "text": "odd",
+   "start": 2.5,
+   "duration": 1
+  },
+  "expected": "/video-digest/?v=a%7Eb+*c%26d&t=2.5&end=3.5&cue=6-1c2kin2#x.md"
+ },
+ {
+  "name": "a start below 1e-6 is written in JavaScript's exponent form",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 8,
+  "line": {
+   "text": "tiniest",
+   "start": 1e-7,
+   "duration": 0.5
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=1e-7&end=0.5000001&cue=8-17fp59p#x.md"
+ },
+ {
+  "name": "a large integral start keeps JavaScript's shortest digits",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 9,
+  "line": {
+   "text": "far",
+   "start": 100000000000000020,
+   "duration": 4
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=100000000000000020&cue=9-1gfk5wu#x.md"
+ },
+ {
+  "name": "an end that overflows to infinity is left out",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 10,
+  "line": {
+   "text": "huge",
+   "start": 1e+308,
+   "duration": 1e+308
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=1e%2B308&cue=10-sqek4i#x.md"
+ },
+ {
+  "name": "a start of 1e21 switches to exponent form",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 11,
+  "line": {
+   "text": "edge",
+   "start": 1e+21,
+   "duration": 1
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=1e%2B21&cue=11-o4ntbw#x.md"
+ },
+ {
+  "name": "an exact tie at the tenth decimal rounds up, as toFixed does",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 12,
+  "line": {
+   "text": "tie",
+   "start": 1,
+   "duration": 0.0009765625
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=1&end=1.000976563&cue=12-1ji68sh#x.md"
+ },
+ {
+  "name": "a second tie, on a fractional start",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 13,
+  "line": {
+   "text": "tie two",
+   "start": 2.5,
+   "duration": 0.0009765625
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=2.5&end=2.500976563&cue=13-17buaxn#x.md"
+ },
+ {
+  "name": "an end of 1e21 or more is written in exponent form",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 14,
+  "line": {
+   "text": "edge end",
+   "start": 999999999999999900000,
+   "duration": 1000000
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=999999999999999900000&end=1.0000000000000009e%2B21&cue=14-7lb5ux#x.md"
+ },
+ {
+  "name": "a very large end is left as JavaScript leaves it",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 15,
+  "line": {
+   "text": "vast",
+   "start": 1e+40,
+   "duration": 1e+25
+  },
+  "expected": "/video-digest/?v=PLAYWRTSTC1&t=1e%2B40&end=1.000000000000001e%2B40&cue=15-ds8jlr#x.md"
+ },
+ {
+  "name": "blank caption has no link",
+  "digest_path": "x.md",
+  "video_id": "PLAYWRTSTC1",
+  "index": 4,
+  "line": {
+   "text": "   ",
+   "start": 3,
+   "duration": 1
+  },
+  "expected": null
+ }
+]

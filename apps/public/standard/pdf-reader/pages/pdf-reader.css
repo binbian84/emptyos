@@ -1,0 +1,206 @@
+/* PDF Reader — app-local layout only. Colours come from theme.css tokens. */
+
+/* ── home ─────────────────────────────────────────────────────────── */
+.pr-home { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.pr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+.pr-head h1 { font-size: 28px; line-height: 1.2; margin: 0 0 4px; }
+.pr-sub { margin: 0; color: var(--text-muted); font-size: 14px; }
+.pr-search {
+  width: 100%; box-sizing: border-box; padding: 10px 14px; margin-bottom: 24px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card);
+  color: var(--text); font: inherit; font-size: 14px;
+}
+.pr-search:focus { outline: none; border-color: var(--border-strong); box-shadow: var(--focus-ring); }
+.pr-label {
+  font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;
+  color: var(--text-muted); margin: 0 0 8px;
+}
+.pr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-bottom: 32px; }
+.pr-path { font-family: var(--font-mono, monospace); font-size: 12px; color: var(--text-muted); word-break: break-all; }
+
+/* the list by folder: native <details>, so the open/closed marker, keyboard
+   and screen-reader behaviour come from the browser */
+.pr-folders { margin-bottom: 32px; }   /* folders stack; the card grid is inside each */
+.pr-group {
+  border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card);
+  margin-bottom: 8px;
+}
+.pr-group > summary { padding: 12px 16px; cursor: pointer; font-weight: 600; font-size: 16px; }
+.pr-sub > summary { padding: 8px 0; cursor: pointer; font-size: 14px; }
+/* a finger needs 44 px to hit a row (FRONTEND-DESIGN-LANGUAGE touch targets) */
+@media (pointer: coarse) {
+  .pr-group > summary, .pr-sub > summary { min-height: 44px; box-sizing: border-box; padding-top: 12px; padding-bottom: 12px; }
+}
+.pr-group > summary:focus-visible, .pr-sub > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.pr-count { color: var(--text-muted); font-weight: 400; font-size: 12px; font-family: var(--font-mono, monospace); }
+.pr-group-body { padding: 0 16px 12px; }
+.pr-folder-cards .pr-list { margin: 8px 0 12px; }
+.pr-show-all { margin-bottom: 12px; }
+
+/* ── reader ───────────────────────────────────────────────────────── */
+.pr-reader {
+  /* --pr-top = where page content starts: under the nav AND any banner the
+     platform shows (e.g. "AI offline"); measured from #pr-anchor in JS */
+  position: fixed; top: var(--pr-top, var(--eos-nav-h, 52px)); left: 0; right: 0; bottom: 0;
+  /* clear the iPhone home indicator: the pages scroll right to the bottom edge */
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  display: flex; flex-direction: column; background: var(--bg); z-index: 1;
+}
+/* full screen is the whole page (so <body>-mounted panels and toasts still
+   show): the reader covers the nav, below toasts (z 100) and panels (z 200) */
+:root:fullscreen .pr-reader { top: 0; z-index: 90; }
+:root:fullscreen body > nav { display: none; }  /* the shared nav sits at z 100 */
+/* a `display` rule beats the UA's [hidden] — restate it (dev-gotchas) */
+.pr-reader[hidden], .pr-home[hidden], .pr-pane[hidden] { display: none; }
+.pr-bar {
+  display: flex; align-items: center; gap: 8px; padding: 8px 16px;
+  border-bottom: 1px solid var(--border); background: var(--bg-surface); flex-wrap: wrap;
+}
+.pr-title { flex: 1; min-width: 120px; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-pager, .pr-zoom { display: flex; align-items: center; gap: 4px; }
+.pr-page-input {
+  width: 56px; padding: 4px 6px; text-align: center; font: inherit; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); color: var(--text);
+  font-family: var(--font-mono, monospace);
+}
+.pr-zoom-label { min-width: 56px; font-family: var(--font-mono, monospace); }
+.pr-muted { color: var(--text-muted); font-size: 13px; }
+.pr-notes { font-size: 13px; }
+
+.pr-body { flex: 1; display: flex; min-height: 0; position: relative; }
+.pr-side {
+  width: 260px; flex-shrink: 0; border-right: 1px solid var(--border);
+  background: var(--bg-surface); overflow-y: auto; display: flex; flex-direction: column;
+}
+.pr-reader.pr-side-hidden .pr-side { display: none; }
+.pr-tabs { margin-bottom: 0; position: sticky; top: 0; background: var(--bg-surface); z-index: 1; }
+.pr-tabs .eos-tab { padding: 10px 6px; }
+.pr-pane { padding: 12px; }
+
+/* contents */
+.pr-toc ul { list-style: none; margin: 0; padding-left: 12px; }
+.pr-toc > ul { padding-left: 0; }
+.pr-toc-item {
+  display: block; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--text); font: inherit; font-size: 13px; line-height: 1.3; cursor: pointer;
+}
+.pr-toc-item:hover, .pr-toc-item:focus-visible { background: var(--bg-card); outline: none; }
+
+/* page thumbnails */
+.pr-thumbs-grid { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pr-thumb {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px;
+  border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer; color: var(--text-muted);
+  font: inherit; font-size: 12px; font-family: var(--font-mono, monospace);
+}
+.pr-thumb canvas, .pr-thumb .pr-thumb-blank { width: 120px; box-shadow: 0 4px 14px var(--shadow); background: var(--bg-card); }
+/* placeholder until the page is drawn: a portrait page shape (US Letter);
+   A4 is ~10% taller (170 px against 155 px at this width), so a drawn A4
+   thumbnail nudges the list down a little */
+.pr-thumb .pr-thumb-blank { aspect-ratio: 8.5 / 11; }
+.pr-thumb.current { border-color: var(--accent); color: var(--accent); }
+
+/* search */
+.pr-find-form input {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); color: var(--text);
+}
+.pr-find-nav { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+
+/* pages */
+.pr-view { flex: 1; position: relative; min-width: 0; }
+.pr-container { position: absolute; inset: 0; overflow: auto; background: var(--pr-page-ground); }
+.pr-container:focus { outline: none; }
+.pr-container:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* theme.css styles a generic `.page` (900px cap, 20px padding — !important on
+   phones); PDF.js uses the same class for its page boxes, so undo it here */
+.pr-container .pdfViewer .page {
+  max-width: none; padding: 0 !important;
+  box-shadow: 0 4px 14px var(--shadow); border: 0; margin: 12px auto;
+}
+.pr-status {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.pr-status:empty { display: none; }
+.pr-status > * { pointer-events: auto; max-width: 480px; }
+
+/* page colours — the canvas is filtered, the text layer above it is not */
+.pr-reader { --pr-page-ground: color-mix(in srgb, var(--text) 6%, var(--bg)); }
+.pr-reader.pr-theme-sepia { --pr-page-ground: color-mix(in srgb, var(--amber) 10%, var(--bg)); }
+.pr-reader.pr-theme-sepia .pdfViewer .page canvas { filter: sepia(0.35) brightness(0.97); }
+/* dark pages sit on a dark ground under every app theme, not one mixed from
+   --text (which is light under a dark app theme) */
+.pr-reader.pr-theme-dark { --pr-page-ground: color-mix(in srgb, black 78%, var(--bg)); }
+.pr-reader.pr-theme-dark .pdfViewer .page canvas { filter: invert(0.88) hue-rotate(180deg); }
+
+/* ── annotations ──────────────────────────────────────────────────── */
+/* Highlighter inks. Fixed content colours, not theme tokens, so a highlight
+   looks the same under every app theme. The note records the colour by
+   name (its marker and the `c` field), not by these values. */
+.pr-c-y { --pr-ink: rgb(250 204 21); }
+.pr-c-g { --pr-ink: rgb(34 197 94); }
+.pr-c-b { --pr-ink: rgb(59 130 246); }
+.pr-c-p { --pr-ink: rgb(168 85 247); }
+.pr-c-r { --pr-ink: rgb(239 68 68); }
+.pr-c-o { --pr-ink: rgb(249 115 22); }
+
+/* drawn between the page image (z 1) and PDF.js's text layer (z 2), so the
+   words stay selectable and clicks reach them */
+.pr-annots { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.pr-mark { position: absolute; border-radius: 2px; }
+/* 40%: the words under it stay readable on light, sepia and dark pages
+   (chosen by eye on the handbook walk, 2026-11-09) */
+.pr-mark.pr-hl { background: color-mix(in srgb, var(--pr-ink) 40%, transparent); }
+.pr-mark.pr-ul { border-bottom: 2px solid var(--pr-ink); }
+.pr-mark.pr-flash { box-shadow: 0 0 0 2px var(--pr-ink); transition: box-shadow 0.2s ease-out; }
+
+/* the pop-up over a selection or a clicked highlight */
+.pr-pop {
+  position: absolute; z-index: 60; display: flex; align-items: center; gap: 4px; padding: 6px;
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 4px 14px var(--shadow); max-width: calc(100% - 16px); flex-wrap: wrap;
+}
+.pr-pop[hidden] { display: none; }
+.pr-swatch {
+  width: 24px; height: 24px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 2px solid var(--bg-card); background: var(--pr-ink); box-shadow: 0 0 0 1px var(--border);
+}
+.pr-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
+.pr-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pr-pop-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
+
+/* notebook: every annotation of this PDF, in reading order */
+.pr-nb {
+  width: 300px; flex-shrink: 0; border-left: 1px solid var(--border);
+  background: var(--bg-surface); overflow-y: auto; padding: 12px;
+}
+.pr-reader.pr-nb-hidden .pr-nb { display: none; }
+.pr-nb-item {
+  border: 1px solid var(--border); border-left: 4px solid var(--pr-ink, var(--border)); border-radius: 8px;
+  background: var(--bg-card); padding: 8px 10px; margin-bottom: 8px;
+}
+.pr-nb-go {
+  display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left;
+  color: var(--text); font: inherit; cursor: pointer;
+}
+.pr-nb-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.pr-nb-meta { display: block; font-size: 12px; color: var(--text-muted); }
+.pr-nb-quote {
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  margin-top: 4px; font-size: 13px; line-height: 1.45;
+}
+.pr-nb-comment { margin-top: 6px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.pr-nb-tags { margin-top: 4px; font-size: 12px; color: var(--text-muted); }
+.pr-nb-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 6px; }
+
+@media (max-width: 900px) {
+  .pr-side { position: absolute; top: 0; bottom: 0; left: 0; z-index: 50; box-shadow: 0 4px 14px var(--shadow); }
+  .pr-nb { position: absolute; top: 0; bottom: 0; right: 0; z-index: 50; width: min(320px, 90%); box-shadow: 0 4px 14px var(--shadow); }
+  .pr-bar { padding: 8px; }
+  .pr-title { flex-basis: 100%; order: -1; }
+}
+@media (max-width: 500px) {
+  .pr-home { padding: 16px; }
+  .pr-list { grid-template-columns: 1fr; }
+}

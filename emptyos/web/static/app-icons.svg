@@ -1,0 +1,239 @@
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <!-- EmptyOS adaptive app icons. Each app is four independently painted
+       symbols: paper, accent, accent-2, ink. ViewBox and optical padding are
+       deliberately identical so the family stays aligned at 32 px. -->
+
+  <!-- Home / EmptyOS mark -->
+  <symbol id="app-hub-paper" viewBox="0 0 1024 1024"><rect x="144" y="144" width="736" height="736" rx="176" fill="currentColor"/></symbol>
+  <symbol id="app-hub-accent" viewBox="0 0 1024 1024"><path d="M512 270a242 242 0 1 1-180 80" fill="none" stroke="currentColor" stroke-width="112" stroke-linecap="round"/></symbol>
+  <symbol id="app-hub-accent-2" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="90" fill="currentColor"/></symbol>
+  <symbol id="app-hub-ink" viewBox="0 0 1024 1024"><rect x="144" y="144" width="736" height="736" rx="176" fill="none" stroke="currentColor" stroke-width="64"/><circle cx="512" cy="512" r="32" fill="currentColor"/></symbol>
+
+  <!-- Settings -->
+  <symbol id="app-settings-paper" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="294" fill="currentColor"/></symbol>
+  <symbol id="app-settings-accent" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="152" fill="currentColor"/></symbol>
+  <symbol id="app-settings-accent-2" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="58" fill="currentColor"/></symbol>
+  <symbol id="app-settings-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><circle cx="512" cy="512" r="294"/><circle cx="512" cy="512" r="152"/><path d="M512 148v92M512 784v92M148 512h92M784 512h92M254 254l66 66M704 704l66 66M770 254l-66 66M320 704l-66 66"/></g></symbol>
+
+  <!-- Store -->
+  <symbol id="app-store-paper" viewBox="0 0 1024 1024"><rect x="220" y="448" width="584" height="382" rx="54" fill="currentColor"/></symbol>
+  <symbol id="app-store-accent" viewBox="0 0 1024 1024"><path d="m164 406 88-190h520l88 190v40c0 49-40 89-89 89H253c-49 0-89-40-89-89z" fill="currentColor"/></symbol>
+  <symbol id="app-store-accent-2" viewBox="0 0 1024 1024"><path d="M452 830V682a60 60 0 0 1 120 0v148z" fill="currentColor"/></symbol>
+  <symbol id="app-store-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><path d="M220 533v243a54 54 0 0 0 54 54h476a54 54 0 0 0 54-54V533M164 406l88-190h520l88 190v40c0 49-40 89-89 89H253c-49 0-89-40-89-89zM164 406h696M396 406l32-190m168 0 32 190M452 830V682a60 60 0 0 1 120 0v148"/></g></symbol>
+
+  <!-- Tasks: family anchor -->
+  <symbol id="app-task-paper" viewBox="0 0 1024 1024"><rect x="176" y="128" width="672" height="768" rx="128" fill="currentColor"/></symbol>
+  <symbol id="app-task-accent" viewBox="0 0 1024 1024"><rect x="256" y="264" width="216" height="216" rx="58" fill="currentColor"/></symbol>
+  <symbol id="app-task-accent-2" viewBox="0 0 1024 1024"><rect x="278" y="588" width="172" height="172" rx="48" fill="none" stroke="currentColor" stroke-width="44"/></symbol>
+  <symbol id="app-task-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><rect x="176" y="128" width="672" height="768" rx="128"/><path d="m292 370 48 48 100-98m112 52h168m-168 302h128"/></g></symbol>
+
+  <!-- Journal -->
+  <symbol id="app-journal-paper" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M3 10c3.6-.8 6.4-.2 9 2 2.6-2.2 5.4-2.8 9-2v9.5c-3.6-.8-6.4-.2-9 2-2.6-2.2-5.4-2.8-9-2Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-journal-accent" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M9 8a3 3 0 0 1 6 0Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-journal-accent-2" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M14.5 14.7q2.2-1.2 4.2-.8v1.2q-2-.3-4.2.8Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-journal-ink" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M3 10c3.6-.8 6.4-.2 9 2 2.6-2.2 5.4-2.8 9-2v9.5c-3.6-.8-6.4-.2-9 2-2.6-2.2-5.4-2.8-9-2ZM12 12v9.5 M6 14.2q1.8 0 3.3 1.1m5.4 0q1.5-1.1 3.3-1.1 M9 8a3 3 0 0 1 6 0M12 2.4v.8m-5.5 1.2.9.8m10.1-.8-.9.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Projects -->
+  <symbol id="app-projects-paper" viewBox="0 0 1024 1024"><path d="M150 284h300l84 92h340v410c0 62-50 112-112 112H262c-62 0-112-50-112-112z" fill="currentColor"/></symbol>
+  <symbol id="app-projects-accent" viewBox="0 0 1024 1024"><path d="M150 284h300l84 92H150z" fill="currentColor"/></symbol>
+  <symbol id="app-projects-accent-2" viewBox="0 0 1024 1024"><path d="M282 566h460l-52 184H230z" fill="currentColor"/></symbol>
+  <symbol id="app-projects-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><path d="M150 376v410c0 62 50 112 112 112h500c62 0 112-50 112-112V376H534l-84-92H150z"/><path d="M230 750h460l52-184H282z"/></g></symbol>
+
+  <!-- Focus -->
+  <symbol id="app-focus-paper" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="352" fill="currentColor"/></symbol>
+  <symbol id="app-focus-accent" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="222" fill="currentColor"/></symbol>
+  <symbol id="app-focus-accent-2" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="96" fill="currentColor"/></symbol>
+  <symbol id="app-focus-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64"><circle cx="512" cy="512" r="352"/><circle cx="512" cy="512" r="222"/><circle cx="512" cy="512" r="96"/></g><circle cx="512" cy="512" r="28" fill="currentColor"/></symbol>
+
+  <!-- Search -->
+  <symbol id="app-search-paper" viewBox="0 0 1024 1024"><circle cx="424" cy="424" r="256" fill="currentColor"/></symbol>
+  <symbol id="app-search-accent" viewBox="0 0 1024 1024"><path d="m672 612 170 170a50 50 0 0 1-70 70L602 682z" fill="currentColor"/></symbol>
+  <symbol id="app-search-accent-2" viewBox="0 0 1024 1024"><path d="M296 424a128 128 0 0 1 128-128" fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round"/></symbol>
+  <symbol id="app-search-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><circle cx="424" cy="424" r="256"/><path d="m602 610 50 50m20-48 170 170a50 50 0 0 1-70 70L602 682z"/></g></symbol>
+
+  <!-- Assistant -->
+  <symbol id="app-assistant-paper" viewBox="0 0 1024 1024"><path d="M146 194h732v526c0 72-58 130-130 130H426l-190 78 34-78c-69-3-124-60-124-130z" fill="currentColor"/></symbol>
+  <symbol id="app-assistant-accent" viewBox="0 0 1024 1024"><circle cx="384" cy="510" r="116" fill="currentColor"/></symbol>
+  <symbol id="app-assistant-accent-2" viewBox="0 0 1024 1024"><circle cx="642" cy="412" r="72" fill="currentColor"/><circle cx="668" cy="630" r="42" fill="currentColor"/></symbol>
+  <symbol id="app-assistant-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><path d="M146 194h732v526c0 72-58 130-130 130H426l-190 78 34-78c-69-3-124-60-124-130z"/><circle cx="384" cy="510" r="116"/><path d="M500 510h96M642 484v104M596 630h30"/></g></symbol>
+
+  <!-- Quick capture -->
+  <symbol id="app-quick-action-paper" viewBox="0 0 1024 1024"><path d="M164 482h218l62 102h136l62-102h218v332H164z" fill="currentColor"/></symbol>
+  <symbol id="app-quick-action-accent" viewBox="0 0 1024 1024"><path d="M512 152v324m-132-132 132 132 132-132" fill="none" stroke="currentColor" stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="app-quick-action-accent-2" viewBox="0 0 1024 1024"><rect x="362" y="680" width="300" height="68" rx="34" fill="currentColor"/></symbol>
+  <symbol id="app-quick-action-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><path d="M164 522h218l62 102h136l62-102h218v292H164zM512 152v324m-132-132 132 132 132-132"/></g></symbol>
+
+  <!-- Knowledge base -->
+  <symbol id="app-kb-paper" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M3.75 7.1h7.1v9.8h-7.1Z M15.8 4.3h4.5v4.5h-4.5Z M15.8 15.2h4.5v4.5h-4.5Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-kb-accent" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M16.65 5.15h2.8v2.8h-2.8Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-kb-accent-2" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M16.65 16.05h2.8v2.8h-2.8Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-kb-ink" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M3.75 7.1h7.1v9.8h-7.1Z M6.1 10.35h2.4m-2.4 3.1h2.4 M10.85 12h2.7l2.25-5.45m-2.25 5.45 2.25 5.45 M15.8 4.3h4.5v4.5h-4.5Z M15.8 15.2h4.5v4.5h-4.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- CAD -->
+  <symbol id="app-cad-paper" viewBox="0 0 1024 1024"><path d="M512 128l326 188v376L512 880 186 692V316z" fill="currentColor"/></symbol>
+  <symbol id="app-cad-accent" viewBox="0 0 1024 1024"><path d="M512 128l326 188-326 188-326-188z" fill="currentColor"/></symbol>
+  <symbol id="app-cad-accent-2" viewBox="0 0 1024 1024"><path d="M512 504l326-188v376L512 880z" fill="currentColor"/></symbol>
+  <symbol id="app-cad-ink" viewBox="0 0 1024 1024"><path d="M512 128l326 188v376L512 880 186 692V316zm0 376v376m0-376L186 316m326 188l326-188" fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+
+  <!-- Voice assistant -->
+  <symbol id="app-voice-assistant-paper" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M4 4h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9l-5 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-voice-assistant-accent" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M12 6.5a2 2 0 0 0-2 2V11a2 2 0 0 0 4 0V8.5a2 2 0 0 0-2-2Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-voice-assistant-accent-2" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M11 16h2v1.3h-2Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-voice-assistant-ink" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M4 4h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9l-5 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 6.5a2 2 0 0 0-2 2V11a2 2 0 0 0 4 0V8.5a2 2 0 0 0-2-2ZM8 11a4 4 0 0 0 8 0m-4 4v2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Boards -->
+  <symbol id="app-boards-paper" viewBox="0 0 1024 1024"><rect x="132" y="156" width="760" height="712" rx="110" fill="currentColor"/></symbol>
+  <symbol id="app-boards-accent" viewBox="0 0 1024 1024"><rect x="214" y="250" width="168" height="260" rx="48" fill="currentColor"/><rect x="428" y="250" width="168" height="158" rx="48" fill="currentColor"/></symbol>
+  <symbol id="app-boards-accent-2" viewBox="0 0 1024 1024"><rect x="642" y="250" width="168" height="342" rx="48" fill="currentColor"/><rect x="428" y="454" width="168" height="238" rx="48" fill="currentColor"/></symbol>
+  <symbol id="app-boards-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linejoin="round"><rect x="132" y="156" width="760" height="712" rx="110"/><path d="M405 218v588M619 218v588"/><rect x="214" y="250" width="168" height="260" rx="48"/><rect x="428" y="250" width="168" height="158" rx="48"/><rect x="642" y="250" width="168" height="342" rx="48"/></g></symbol>
+
+  <!-- Publish -->
+  <symbol id="app-publish-paper" viewBox="0 0 1024 1024"><path d="M202 132h436l184 184v576H202z" fill="currentColor"/></symbol>
+  <symbol id="app-publish-accent" viewBox="0 0 1024 1024"><path d="M638 132v184h184z" fill="currentColor"/></symbol>
+  <symbol id="app-publish-accent-2" viewBox="0 0 1024 1024"><path d="M448 690h128V516l98 98 90-90-252-252-252 252 90 90 96-98z" fill="currentColor"/></symbol>
+  <symbol id="app-publish-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><path d="M202 132h436l184 184v576H202zM638 132v184h184M512 744V400M352 560l160-160 160 160"/></g></symbol>
+
+  <!-- Dictionary -->
+  <symbol id="app-dictionary-paper" viewBox="0 0 1024 1024"><path d="M154 194c126-36 246-12 358 70v590c-112-82-232-106-358-70zm716 0c-126-36-246-12-358 70v590c112-82 232-106 358-70z" fill="currentColor"/></symbol>
+  <symbol id="app-dictionary-accent" viewBox="0 0 1024 1024"><path d="M246 366h178v74H246zm0 136h218v74H246z" fill="currentColor"/></symbol>
+  <symbol id="app-dictionary-accent-2" viewBox="0 0 1024 1024"><path d="M598 376c110 0 198 66 198 148s-88 148-198 148l-68 64 18-92c-44-28-72-70-72-120 0-82 54-148 122-148z" fill="currentColor"/></symbol>
+  <symbol id="app-dictionary-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><path d="M154 194c126-36 246-12 358 70v590c-112-82-232-106-358-70zm716 0c-126-36-246-12-358 70v590c112-82 232-106 358-70zM512 264v590M246 366h178M246 502h218M598 376c110 0 198 66 198 148s-88 148-198 148l-68 64 18-92"/></g></symbol>
+
+  <!-- Code -->
+  <symbol id="app-code-paper" viewBox="0 0 1024 1024"><rect x="132" y="154" width="760" height="716" rx="112" fill="currentColor"/></symbol>
+  <symbol id="app-code-accent" viewBox="0 0 1024 1024"><path d="M420 354L250 512l170 158 82-88-78-70 78-70z" fill="currentColor"/></symbol>
+  <symbol id="app-code-accent-2" viewBox="0 0 1024 1024"><path d="M604 354l170 158-170 158-82-88 78-70-78-70z" fill="currentColor"/></symbol>
+  <symbol id="app-code-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><rect x="132" y="154" width="760" height="716" rx="112"/><path d="M132 292h760M224 224h8M318 224h8M420 354L250 512l170 158M604 354l170 158-170 158"/></g></symbol>
+
+  <!-- Cable network -->
+  <symbol id="app-cable-network-paper" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M5 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-cable-network-accent" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M18 3a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-cable-network-accent-2" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M18 16a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-cable-network-ink" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M5 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6ZM8 12h3m0 0c3 0 1.1-6.5 4.5-6.5m-4.5 6.5c3 0 1.1 6.5 4.5 6.5 M18 3a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5ZM18 16a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Jobs -->
+  <symbol id="app-jobs-paper" viewBox="0 0 1024 1024"><rect x="142" y="294" width="740" height="548" rx="112" fill="currentColor"/></symbol>
+  <symbol id="app-jobs-accent" viewBox="0 0 1024 1024"><path d="M382 294v-92h260v92z" fill="currentColor"/><rect x="142" y="416" width="740" height="168" fill="currentColor"/></symbol>
+  <symbol id="app-jobs-accent-2" viewBox="0 0 1024 1024"><rect x="442" y="500" width="140" height="116" rx="34" fill="currentColor"/></symbol>
+  <symbol id="app-jobs-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><rect x="142" y="294" width="740" height="548" rx="112"/><path d="M382 294v-92h260v92M142 500h300M582 500h300"/><rect x="442" y="500" width="140" height="116" rx="34"/></g></symbol>
+
+  <!-- Explore -->
+  <symbol id="app-explore-paper" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="360" fill="currentColor"/></symbol>
+  <symbol id="app-explore-accent" viewBox="0 0 1024 1024"><path d="M676 348L584 584 348 676l92-236z" fill="currentColor"/></symbol>
+  <symbol id="app-explore-accent-2" viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="62" fill="currentColor"/></symbol>
+  <symbol id="app-explore-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><circle cx="512" cy="512" r="360"/><path d="M676 348L584 584 348 676l92-236zM512 152v72M512 800v72M152 512h72M800 512h72"/></g></symbol>
+
+  <!-- Visualization -->
+  <symbol id="app-viz-paper" viewBox="0 0 1024 1024"><rect x="140" y="140" width="744" height="744" rx="156" fill="currentColor"/></symbol>
+  <symbol id="app-viz-accent" viewBox="0 0 1024 1024"><path d="M280 730V566h96v164zm184 0V316h96v414z" fill="currentColor"/></symbol>
+  <symbol id="app-viz-accent-2" viewBox="0 0 1024 1024"><path d="M648 730V454h96v276z" fill="currentColor"/></symbol>
+  <symbol id="app-viz-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><rect x="140" y="140" width="744" height="744" rx="156"/><path d="M248 730h528M280 730V566h96v164m88 0V316h96v414m88 0V454h96v276"/></g></symbol>
+
+  <!-- Canvas -->
+  <symbol id="app-canvas-paper" viewBox="0 0 1024 1024"><rect x="136" y="136" width="752" height="752" rx="146" fill="currentColor"/></symbol>
+  <symbol id="app-canvas-accent" viewBox="0 0 1024 1024"><rect x="230" y="246" width="210" height="170" rx="54" fill="currentColor"/><circle cx="698" cy="338" r="94" fill="currentColor"/></symbol>
+  <symbol id="app-canvas-accent-2" viewBox="0 0 1024 1024"><path d="M254 720l154-180 116 106 116-142 132 216z" fill="currentColor"/></symbol>
+  <symbol id="app-canvas-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><rect x="136" y="136" width="752" height="752" rx="146"/><rect x="230" y="246" width="210" height="170" rx="54"/><circle cx="698" cy="338" r="94"/><path d="M440 331h164M698 432v72M254 720l154-180 116 106 116-142 132 216z"/></g></symbol>
+
+  <!-- Worklog -->
+  <symbol id="app-worklog-paper" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M5.3 8H16v11H5.3a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5.3 8Z M17 12a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-worklog-accent" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M4 8h12v3H4Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-worklog-accent-2" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M17 12a4 4 0 0 1 4 4h-1.35A2.65 2.65 0 0 0 17 13.35Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-worklog-ink" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M3.8 9.5A1.5 1.5 0 0 1 5.3 8h11.4a1.5 1.5 0 0 1 1.5 1.5v.2 M12 19H5.3a1.5 1.5 0 0 1-1.5-1.5V9.5 M7.5 8V5h7v3 M4 12h6.2 M17 12a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 1.8v2.35l1.35.95" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Studio -->
+  <symbol id="app-studio-paper" viewBox="0 0 1024 1024"><rect x="136" y="160" width="752" height="704" rx="150" fill="currentColor"/></symbol>
+  <symbol id="app-studio-accent" viewBox="0 0 1024 1024"><circle cx="430" cy="512" r="188" fill="currentColor"/></symbol>
+  <symbol id="app-studio-accent-2" viewBox="0 0 1024 1024"><path d="M430 324a188 188 0 0 1 188 188H430z" fill="currentColor"/><circle cx="716" cy="332" r="62" fill="currentColor"/></symbol>
+  <symbol id="app-studio-ink" viewBox="0 0 1024 1024"><g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"><rect x="136" y="160" width="752" height="704" rx="150"/><circle cx="430" cy="512" r="188"/><circle cx="430" cy="512" r="72"/><path d="M618 512h128M682 448v128"/><circle cx="716" cy="332" r="62"/></g></symbol>
+
+  <!-- Workspaces: two overlapping cards with the active Space in front -->
+  <symbol id="app-workspaces-paper" viewBox="0 0 1024 1024">
+    <rect x="316" y="160" width="548" height="506" rx="104" fill="currentColor"/>
+    <rect x="160" y="328" width="548" height="536" rx="104" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-workspaces-accent" viewBox="0 0 1024 1024">
+    <rect x="272" y="456" width="158" height="278" rx="48" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-workspaces-accent-2" viewBox="0 0 1024 1024">
+    <rect x="644" y="240" width="114" height="76" rx="32" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-workspaces-ink" viewBox="0 0 1024 1024">
+    <g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M316 328v-64a104 104 0 0 1 104-104h340a104 104 0 0 1 104 104v298a104 104 0 0 1-104 104h-52"/>
+      <rect x="160" y="328" width="548" height="536" rx="104"/>
+      <path d="M512 506h76m-76 174h76"/>
+    </g>
+  </symbol>
+
+  <!-- Reader: an open book with a turned page -->
+  <symbol id="app-reader-paper" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M3 6c3.4-1 6.3-.5 9 1.8 1.8-2.6 3.5-3.7 5.2-3.8L21 8v10.5c-3.4-1-6.3-.5-9 1.8-2.7-2.3-5.6-2.8-9-1.8Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-reader-accent" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M17 4v4h4Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-reader-accent-2" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M5.5 10.6q2.7-.2 4.3 1.1v1.3q-1.6-1.3-4.3-1.1Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-reader-ink" viewBox="0 0 1024 1024">
+    <path transform="scale(42.6666667)" d="M3 6c3.4-1 6.3-.5 9 1.8 1.8-2.6 3.5-3.7 5.2-3.8L21 8v10.5c-3.4-1-6.3-.5-9 1.8-2.7-2.3-5.6-2.8-9-1.8ZM12 7.8v12.5 M17.2 4v4H21 M5.8 11q1.6 0 3.4 1m5.4 0q1.6-1.1 3.3-1.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Calendar: the schedule with one day marked -->
+  <symbol id="app-calendar-paper" viewBox="0 0 1024 1024">
+    <rect x="150" y="240" width="724" height="594" rx="112" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-calendar-accent" viewBox="0 0 1024 1024">
+    <path d="M150 426v-74a112 112 0 0 1 112-112h500a112 112 0 0 1 112 112v74z" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-calendar-accent-2" viewBox="0 0 1024 1024">
+    <rect x="428" y="510" width="168" height="170" rx="40" fill="currentColor"/>
+  </symbol>
+  <symbol id="app-calendar-ink" viewBox="0 0 1024 1024">
+    <g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="150" y="240" width="724" height="594" rx="112"/>
+      <path d="M150 426h724M342 154v138M682 154v138M282 594h16M726 594h16"/>
+    </g>
+  </symbol>
+</svg>

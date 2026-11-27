@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal &mdash; EmptyOS</title>
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/eos-chat-shell.css">
+<link rel="stylesheet" href="/static/eos-components.css">
+<link rel="stylesheet" href="/static/eos-hub-renderers.css">
+<script src="/static/eos.js"></script>
+<script src="/static/eos-components.js"></script>
+<script src="/static/eos-conversation.js"></script>
+<style>
+/* ── Main panel: two states (hero / chat) ───────────────────────── */
+
+.portal-main {
+    display: flex; flex-direction: column;
+    min-width: 0; min-height: 0;
+    background: var(--bg);
+    position: relative;
+}
+
+/* ── Hero state ─────────────────────────────────────────────────── */
+
+.portal-hero {
+    --portal-home-width: 880px;
+    flex: 1; overflow-y: auto;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: safe center;
+    padding: 48px 24px;
+}
+.portal-hero-inner, .portal-board {
+    max-width: var(--portal-home-width); width: 100%;
+}
+.portal-hero-inner {
+    display: flex; flex-direction: column; gap: 16px;
+}
+.portal-hero-header {
+    display: flex; align-items: center; gap: 12px;
+}
+.portal-hero-heading { flex: 1; min-width: 0; }
+.portal-brand { flex: none; }
+.portal-title {
+    color: var(--text-heading); margin: 0;
+    font-family: var(--font-page-title, var(--font-display));
+    font-size: var(--fs-h1); font-weight: var(--fw-label);
+    line-height: var(--lh-heading); letter-spacing: var(--tracking-display);
+}
+.portal-hero-meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 28px;
+}
+.portal-greeting-row {
+    min-width: 0; margin: 0; font-size: var(--fs-small); color: var(--text-secondary);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.portal-hero-meta .hub-hero-weather {
+    overflow: hidden; text-overflow: ellipsis; max-width: 60%;
+}
+.portal-entry { display: flex; flex-direction: column; gap: 8px; }
+.portal-hero .portal-composer {
+    background: var(--bg-card);
+    border-radius: var(--radius-lg);
+}
+.portal-hero .portal-input {
+    box-shadow: none; /* the composer carries the focus ring */
+}
+.portal-hero .portal-input::placeholder { opacity: 1; }
+.portal-hero .portal-composer-actions, .portal-hero .portal-backend-select { flex-wrap: wrap; }
+.portal-hero .portal-backend-select { min-width: 0; }
+.portal-hero .portal-send-row { margin-left: auto; }
+
+/* ── Open-an-app hint under the hero composer (portal-launch.js) ── */
+.portal-launch {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 8px;
+}
+.portal-launch:empty { display: none; }
+.portal-launch-note { font-size: 12px; color: var(--text-muted); }
+.portal-launch-btn {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 12px; border-radius: 12px;
+    background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
+}
+.portal-launch-btn:hover, .portal-launch-btn:focus-visible { border-color: var(--accent); }
+.portal-launch-btn.primary { border-color: var(--accent); }
+@media (max-width: 640px) { .portal-launch-btn { min-height: 44px; } }   /* design language §8 tap target */
+
+/* ── Home board (the hub's lanes + panels, under the composer) ──── */
+.portal-board {
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 32px;
+    margin-top: 24px; padding-top: 24px;
+    border-top: 1px solid var(--border);
+}
+.portal-board > div { flex: 1 1 100%; min-width: 0; }
+.portal-board > :empty { display: none; }
+.portal-board:not(:has(> :not(:empty))) { display: none; }
+#portal-today, #portal-continue-notes { flex-basis: 320px; }
+.portal-board .hub-next-card, .portal-board .hub-now, .portal-board .hub-lane { margin-bottom: 0; }
+.portal-board .hub-now { border-radius: var(--radius); }
+.portal-board .hub-now-item { min-width: 0; }
+.portal-board .hub-now-title { overflow-wrap: anywhere; }
+/* A board tall enough to scroll must start at the top — a centred flex
+   column clips its own head once its content overflows the pane. */
+.portal-hero.has-board { justify-content: flex-start; }
+
+/* ── Composer (shared between hero and chat states) ─────────────── */
+
+.portal-composer {
+    background: var(--bg-surface, var(--bg-card, var(--bg)));
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 16px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+    box-shadow: 0 1px 0 rgba(0,0,0,0.02), 0 8px 24px -12px rgba(0,0,0,0.08);
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+.portal-composer:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), 0 8px 24px -12px rgba(0,0,0,0.12);
+}
+.portal-input {
+    width: 100%; min-height: 44px; max-height: 240px;
+    border: none; outline: none; resize: none;
+    background: transparent; color: var(--text);
+    font-family: inherit; font-size: 15px; line-height: 1.55;
+    padding: 4px 0;
+}
+.portal-input::placeholder { color: var(--text-secondary); opacity: 0.7; }
+.portal-composer-actions {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 8px; padding-top: 4px;
+}
+.portal-attach {
+    background: none; border: 1px solid var(--border);
+    width: 30px; height: 30px; border-radius: 50%;
+    color: var(--text-secondary); font-size: 16px;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: not-allowed; opacity: 0.5;
+}
+.portal-actions-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.portal-send-row { display: flex; gap: 12px; align-items: center; }
+/* Phone: the row wraps, so Send drops under the mode switch, right-aligned.
+   On one row the four modes ran under Send (Send covered "Code" at 390px). */
+@media (max-width: 640px) {
+    .portal-composer-actions { flex-wrap: wrap; row-gap: 8px; }
+    .portal-backend-select { flex-wrap: wrap; min-width: 0; }
+    /* Words only: with the four mode icons the row is too wide for 390px and
+       "Code" wraps onto a line of its own. */
+    .portal-backend-select .portal-bk span { display: none; }
+    .portal-send-row { margin-left: auto; }
+}
+
+/* ── Conversation-backend selector (the mode switch) ────────────── */
+.portal-backend-select {
+    display: inline-flex; gap: 2px;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 2px;
+}
+.portal-bk {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 10px; border: none; background: none; border-radius: 6px;
+    color: var(--text-secondary); font-family: inherit; font-size: 12px;
+    cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.portal-bk span { font-size: 13px; line-height: 1; }
+.portal-bk:hover { color: var(--text); }
+.portal-bk.active { background: var(--accent); color: var(--accent-ink); }
+/* Backend's session list failed to load — still clickable, visibly unwell. */
+.portal-bk.degraded {
+    opacity: 0.55;
+    text-decoration: underline dashed var(--danger);
+    text-underline-offset: 3px;
+}
+/* Provider chip under an assistant-backend reply. */
+.portal-prov {
+    margin-top: 6px; font-size: 11px; color: var(--text-muted);
+    opacity: 0.7; font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+/* ── Agent mode: status chip, stop, tool cards, notices ─────────── */
+.portal-agent-status {
+    font-size: 11px; color: var(--text-muted);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    padding: 2px 8px; border-radius: 10px;
+    background: var(--bg); border: 1px solid var(--border);
+}
+.portal-agent-stop {
+    padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg-card); color: var(--danger);
+    font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.portal-agent-stop:hover { border-color: var(--danger); }
+
+.portal-md + .portal-tc { margin-top: 8px; }
+.portal-md { margin: 0; }
+
+.portal-tc {
+    margin: 8px 0; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); overflow: hidden; font-size: 13px;
+}
+.portal-tc-err { border-color: var(--danger); }
+.portal-tc-head {
+    display: flex; align-items: baseline; gap: 8px;
+    padding: 8px 10px; background: var(--bg-card, var(--bg));
+}
+.portal-tc-name {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-weight: 600; color: var(--accent);
+}
+.portal-tc-arg {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    color: var(--text-secondary); font-size: 12px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;
+}
+.portal-tc-status {
+    margin-left: auto; font-size: 11px; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: 0.04em; flex-shrink: 0;
+}
+.portal-tc-err .portal-tc-status { color: var(--danger); }
+.portal-tc details { padding: 0 10px 8px; }
+.portal-tc summary {
+    cursor: pointer; font-size: 11px; color: var(--text-secondary); padding: 6px 0;
+}
+.portal-tc pre {
+    margin: 4px 0 0; padding: 8px; border-radius: 6px;
+    background: var(--bg-card); border: 1px solid var(--border);
+    font-size: 12px; white-space: pre-wrap; word-break: break-word;
+    max-height: 260px; overflow: auto;
+}
+.portal-tc-result { padding: 0 10px 8px; }
+.portal-tc .tc-section-label {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-muted); margin: 8px 0 2px;
+}
+.portal-tc .tc-meta {
+    font-size: 11px; color: var(--text-secondary); margin: 6px 0 0;
+    font-family: var(--font-mono, ui-monospace, monospace);
+}
+.portal-tc .tc-exit { font-weight: 600; }
+.portal-tc .tc-exit.ok { color: var(--success); }
+.portal-tc .tc-exit.bad { color: var(--danger); }
+/* Unified-diff palette (theme tokens drive the colours). */
+.portal-tc pre.diff { white-space: pre; }
+.portal-tc .d-add { color: var(--success); }
+.portal-tc .d-del { color: var(--danger); }
+.portal-tc .d-hdr { color: var(--text-muted); }
+.portal-tc .d-hunk { color: var(--accent); }
+.portal-tc .d-ctx { color: var(--text-secondary); }
+
+/* ── Home strip (hero): continue row + needs-you chips ──────────── */
+.portal-home-strip {
+    display: flex; flex-direction: column; gap: 12px;
+}
+.portal-home-strip:not(:has(.portal-cont-card, .portal-status-chip)),
+.portal-resume:not(:has(.portal-cont-card)), .portal-status-chips:empty { display: none; }
+.portal-resume h3 {
+    font-size: var(--fs-small); font-weight: var(--fw-label); margin: 0 0 8px;
+}
+.portal-continue {
+    display: flex; flex-wrap: wrap; gap: 8px;
+}
+.portal-cont-card {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border-radius: 10px;
+    background: var(--bg-card); border: 1px solid var(--border);
+    color: var(--text); font-size: 13px; cursor: pointer;
+    flex: 1 1 220px; min-width: 0; text-decoration: none;
+    transition: border-color 0.15s;
+}
+.portal-cont-card:hover { border-color: var(--accent); }
+.portal-cont-card .cc-ico { font-size: 13px; flex-shrink: 0; }
+.portal-cont-card .cc-name {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1;
+}
+.portal-cont-card .cc-time {
+    font-size: 11px; color: var(--text-muted); flex-shrink: 0;
+    font-family: var(--font-mono, ui-monospace, monospace);
+}
+.portal-coding-card { flex-direction: column; align-items: stretch; gap: 2px; }
+.portal-coding-meta { display: flex; align-items: baseline; gap: 8px; }
+.portal-coding-source { font-size: var(--fs-meta); color: var(--text-secondary); }
+.portal-status-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.portal-status-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: 12px;
+    background: var(--bg); border: 1px solid var(--border);
+    color: var(--text-secondary); font-size: 12px; cursor: pointer;
+    text-decoration: none; transition: border-color 0.15s, color 0.15s;
+}
+.portal-status-chip:hover { border-color: var(--accent); color: var(--text); }
+.portal-status-chip.attn { border-color: var(--warning, var(--accent)); }
+
+.portal-agent-notice {
+    margin: 8px 0; padding: 6px 10px; font-size: 12px;
+    color: var(--text-secondary); white-space: pre-wrap;
+    border-left: 2px solid var(--border); opacity: 0.85;
+}
+.portal-turn-footer {
+    margin-top: 8px; font-size: 11px; color: var(--text-muted);
+    opacity: 0.7; font-family: var(--font-mono, ui-monospace, monospace);
+}
+.portal-model {
+    font-size: 12px; color: var(--text-muted);
+    letter-spacing: 0.01em;
+}
+html:not(.portal-quick-mode) #hero-mode-label { display: none; }
+.portal-send {
+    padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg-card); color: var(--text-muted);
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+.portal-send.ready { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.portal-send:disabled { cursor: not-allowed; opacity: 0.45; }
+
+/* ── Mode chips (hero only) ─────────────────────────────────────── */
+
+.portal-chips {
+    display: flex; flex-wrap: wrap; gap: 4px;
+}
+.portal-chip {
+    padding: 8px 12px; border-radius: var(--radius);
+    background: transparent; border: 1px solid transparent;
+    color: var(--text-secondary); font: inherit; font-size: var(--fs-small);
+    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+}
+.portal-chip:hover:not(.disabled) {
+    color: var(--text);
+    background: var(--bg-card-hover);
+}
+.portal-chip.active {
+    border-color: var(--border-strong);
+    background: var(--accent-tint-weak);
+    color: var(--text-heading);
+    font-weight: var(--fw-label);
+}
+.portal-chip.disabled { opacity: 0.45; cursor: not-allowed; }
+.portal-chip .ico {
+    font-size: 13px; opacity: 0.85;
+    font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+/* ── Chat state ─────────────────────────────────────────────────── */
+
+.portal-chat {
+    flex: 1; display: none; flex-direction: column;
+    min-height: 0;
+}
+.portal-chat.open { display: flex; }
+.portal-chat-header {
+    padding: 12px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+    background: var(--bg-surface, var(--bg-card, var(--bg)));
+}
+.portal-chat-name {
+    flex: 1; font-size: 14px; font-weight: 500;
+    color: var(--text-heading);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.portal-chat-mode {
+    font-size: 11px; color: var(--text-secondary); opacity: 0.7;
+    padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px;
+}
+.portal-chat-model.switchable { cursor: pointer; }
+.portal-chat-model.switchable::after { content: ' \25BE'; color: var(--text-muted); font-size: 10px; }
+.portal-chat-model.switchable:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.portal-chat-model {
+    font-size: 11px;
+    padding: 2px 8px; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    color: var(--text);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    letter-spacing: 0.01em;
+}
+.portal-chat-close {
+    background: none; border: none; color: var(--text-secondary);
+    font-size: 18px; cursor: pointer; padding: 4px 8px; border-radius: 6px;
+    opacity: 0.6;
+}
+.portal-chat-close:hover { opacity: 1; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+.portal-messages {
+    flex: 1; overflow-y: auto;
+    padding: 24px 0;
+    background: var(--bg);
+}
+.portal-messages-inner {
+    max-width: 760px; margin: 0 auto;
+    padding: 0 24px;
+    display: flex; flex-direction: column; gap: 24px;
+}
+.portal-turn {
+    display: flex; flex-direction: column; gap: 8px;
+    font-size: 14px; line-height: 1.65;
+}
+.portal-turn .role {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em;
+    color: var(--text-muted, var(--text-secondary));
+    font-weight: 600;
+}
+.portal-turn.user .role { color: var(--accent); }
+.portal-turn.assistant .role { color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
+.portal-turn.user .body {
+    padding: 12px 16px; border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+    white-space: pre-wrap; align-self: flex-start;
+    max-width: 100%;
+}
+.portal-turn.assistant .body {
+    color: var(--text);
+    word-wrap: break-word; overflow-wrap: break-word;
+}
+.portal-turn.assistant .body.streaming { white-space: pre-wrap; }
+.portal-turn.assistant .body p:first-child { margin-top: 0; }
+.portal-turn.assistant .body p:last-child { margin-bottom: 0; }
+.portal-turn.assistant .body code {
+    background: var(--bg-surface, var(--bg-card)); padding: 2px 4px;
+    border-radius: 4px; font-size: 13px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+}
+.portal-turn.assistant .body pre {
+    background: var(--bg-surface, var(--bg-card)); padding: 12px 16px;
+    border-radius: 8px; overflow-x: auto;
+    border: 1px solid var(--border);
+}
+/* Day + session dividers — visual anchors + scroll targets for the
+   "Jump to" picker. Topic-level segmentation (semantic breaks) is a
+   V3 LLM job; today's picker shows day boundaries + ~90min activity
+   gaps only. */
+.portal-day-divider {
+    display: flex; align-items: center; gap: 12px;
+    margin: 8px 0 -2px;
+    font-size: 11px; color: var(--text-muted); text-transform: uppercase;
+    letter-spacing: 0.1em; font-weight: 600;
+    scroll-margin-top: 16px;
+}
+.portal-day-divider::before, .portal-day-divider::after {
+    content: ""; flex: 1; height: 1px; background: var(--border);
+}
+.portal-day-divider span {
+    padding: 2px 12px; border-radius: 999px;
+    background: var(--bg); border: 1px solid var(--border);
+}
+.portal-session-divider {
+    text-align: center; margin: 4px 0 -4px;
+    font-size: 11px; color: var(--text-muted); font-style: italic;
+    opacity: 0.75;
+    scroll-margin-top: 16px;
+}
+.portal-jump-btn {
+    background: none; border: 1px solid var(--border);
+    color: var(--text-secondary); font-size: 12px;
+    padding: 4px 12px; border-radius: 999px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+}
+.portal-jump-btn:hover {
+    border-color: var(--accent); color: var(--text);
+}
+.portal-typing {
+    display: inline-flex; gap: 4px; padding: 4px 0;
+}
+.portal-typing span {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--text-secondary); opacity: 0.55;
+    animation: portal-dot 1.2s infinite ease-in-out;
+}
+.portal-typing span:nth-child(2) { animation-delay: 0.15s; }
+.portal-typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes portal-dot {
+    0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+    30% { opacity: 0.9; transform: translateY(-2px); }
+}
+
+.portal-chat-composer-wrap {
+    padding: 12px 24px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+}
+.portal-chat-composer-wrap .portal-composer {
+    max-width: 760px; margin: 0 auto;
+}
+
+/* ── Sidebar bits ────────────────────────────────────────────────── */
+
+/* The sidebar does not scroll as a whole (the shared chat-shell sheet makes
+   it overflow-y: auto); only the list between search and footer does, so
+   there is one scrollbar and the footer stays reachable. */
+#portal-sidebar {
+    overflow: hidden; padding: 16px; gap: 12px;
+    background: var(--bg);
+}
+.portal-side-brand { display: flex; align-items: center; gap: 8px; }
+#portal-sidebar .portal-side-brand h1 {
+    font-size: var(--fs-body); font-weight: var(--fw-label); white-space: nowrap;
+}
+.portal-side-brand img { flex: none; }
+#portal-sidebar .portal-sidebar-control {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 32px; min-height: 36px; padding: 0 8px;
+    border: 1px solid transparent; border-radius: var(--radius);
+    background: transparent; opacity: 1; color: var(--text-secondary);
+    font: inherit; font-size: var(--fs-small); cursor: pointer;
+}
+#portal-sidebar .portal-sidebar-control:hover {
+    background: var(--bg-card-hover); color: var(--text-heading);
+}
+#portal-sidebar #portal-sidebar-close { font-size: var(--fs-h2); line-height: 1; }
+.portal-side-scroll {
+    flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
+    margin: 0 -4px; padding: 0 4px;
+}
+.portal-side-foot {
+    display: flex; flex-wrap: wrap; gap: 4px; padding-top: 8px;
+    border-top: 1px solid var(--border);
+}
+.portal-side-foot .portal-side-link {
+    flex: 1; min-width: 0; flex-direction: column; justify-content: center;
+    gap: 4px; padding: 6px 4px; min-height: 44px; font-size: 12px; line-height: var(--lh-ui);
+}
+.portal-side-foot .portal-side-link .lbl { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#portal-coding-all {
+    flex: 1 0 100%; flex-direction: row; justify-content: flex-start;
+    padding-inline: 8px;
+}
+#portal-coding-all[hidden] { display: none; }
+.portal-new-row { display: flex; gap: 8px; }
+.portal-new-row .eos-chat-new-btn, .portal-new-room {
+    min-height: 36px; border-radius: var(--radius);
+    font: inherit; font-size: var(--fs-small); font-weight: var(--fw-label);
+}
+.portal-new-row .eos-chat-new-btn { flex: 1; min-width: 0; padding: 8px 12px; }
+.portal-new-room {
+    flex-shrink: 0; padding: 8px 12px; cursor: pointer;
+    background: var(--bg-card); border: 1px solid var(--border); color: var(--text);
+}
+.portal-new-room:hover { border-color: var(--border-strong); background: var(--bg-card-hover); }
+.portal-side-foot .portal-side-link .ico { width: auto; font-size: var(--fs-body); }
+.portal-group-head, .portal-side-section h3 {
+    font-size: 12px; color: var(--text-secondary); font-weight: var(--fw-label);
+    margin: 12px 0 4px; padding: 0 8px;
+}
+.portal-group-head:first-child, #portal-pinned-section h3 { margin-top: 0; }
+.portal-room .r-ico { flex-shrink: 0; width: 18px; text-align: center; font-size: 12px; opacity: 0.75; }
+.portal-room .r-time { flex-shrink: 0; font: 11px var(--font-mono); color: var(--text-secondary); }
+.portal-room:is(:hover, :focus-within) .r-time { display: none; } /* the pin + menu take its place */
+.portal-show-more {
+    margin: 4px 0 8px; padding: 8px 12px; text-align: left;
+    background: none; border: none; border-radius: 6px; cursor: pointer;
+    color: var(--text-secondary); font: inherit; font-size: 12px;
+}
+.portal-show-more:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.portal-side-section { margin-bottom: 12px; }
+.portal-side-link {
+    padding: 8px 12px; border: 1px solid transparent; border-radius: var(--radius);
+    cursor: pointer; font-size: 13px;
+    color: var(--text-secondary);
+    display: flex; align-items: center; gap: 8px;
+    text-decoration: none;
+}
+.portal-side-link:hover, .portal-room:hover, .portal-folder:hover {
+    background: var(--bg-card-hover);
+    color: var(--text);
+    opacity: 1;
+}
+.portal-side-link .ico {
+    width: 18px; text-align: center; opacity: 0.7;
+}
+.portal-side-search .eos-search-input { padding-right: 32px; font-size: var(--fs-small); }
+.portal-rooms-list { display: flex; flex-direction: column; gap: 2px; }
+.portal-room {
+    padding: 6px 8px; border: 1px solid transparent; border-radius: var(--radius);
+    min-height: 36px;
+    cursor: pointer; font-size: 13px;
+    color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    text-decoration: none;
+    display: flex; align-items: center; gap: 8px;
+    position: relative;
+}
+.portal-room.active, .portal-side-link.active {
+    border-color: var(--border-strong);
+    background: var(--accent-tint-weak);
+    color: var(--text-heading);
+    font-weight: var(--fw-label);
+}
+.portal-room .r-name {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.portal-room :is(.r-menu, .r-pin), .portal-folder .f-menu {
+    display: none; background: none; border: none; color: var(--text-muted);
+    font-size: 14px; line-height: 1; cursor: pointer; padding: 2px 4px;
+    border-radius: 4px; align-items: center; justify-content: center;
+}
+.portal-room:is(:hover, :focus-within) :is(.r-menu, .r-pin),
+.portal-folder:is(:hover, :focus-within) .f-menu { display: inline-flex; }
+/* Pinned threads keep their star visible at rest so the state is obvious. */
+.portal-room .r-pin.pinned { display: inline-flex; color: var(--accent); }
+.portal-room :is(.r-menu, .r-pin):hover, .portal-folder .f-menu:hover {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent);
+}
+.portal-room.nested { padding-left: 24px; font-size: 12px; }
+.portal-empty {
+    padding: 12px 8px; font-size: 12px;
+    color: var(--text-secondary);
+}
+
+/* Folder (= Room in UI) rows */
+.portal-folder {
+    padding: 6px 8px; border-radius: var(--radius); min-height: 36px;
+    cursor: pointer; font-size: 13px;
+    color: var(--text);
+    display: flex; align-items: center; gap: 4px;
+    user-select: none;
+}
+.portal-folder .chev {
+    display: inline-block; width: 14px; text-align: center;
+    color: var(--text-muted); font-size: 10px;
+    transition: transform 0.12s;
+}
+.portal-folder.open .chev { transform: rotate(90deg); }
+.portal-folder .f-name {
+    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-weight: 500;
+}
+.portal-folder .f-count {
+    font-size: 11px; color: var(--text-muted); opacity: 0.75;
+}
+.portal-section-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0 8px;
+}
+.portal-section-header h3 { margin: 0; padding: 0; }
+.portal-section-add {
+    background: none; border: none; color: var(--text-secondary);
+    font-size: 16px; line-height: 1; cursor: pointer;
+    padding: 2px 8px; border-radius: 4px; opacity: 0.6;
+}
+.portal-section-add:hover {
+    opacity: 1; background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
+}
+
+/* Folder body affordances + hero folder-context pill */
+.portal-folder-newthread {
+    margin: 4px 0 8px 24px;
+    background: none; border: 1px dashed var(--border);
+    color: var(--text-secondary); font-family: inherit; font-size: 12px;
+    padding: 4px 12px; border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px; width: calc(100% - 28px);
+}
+.portal-folder-newthread:hover {
+    border-color: var(--accent); color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.hero-folder-pill {
+    align-self: center;
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    font-size: 13px; color: var(--text);
+}
+.hero-folder-pill .pill-label { opacity: 0.7; }
+.hero-folder-pill strong { color: var(--text-heading); }
+.hero-folder-pill .pill-clear {
+    background: none; border: none; color: var(--text-secondary);
+    font-size: 14px; line-height: 1; cursor: pointer;
+    padding: 0 2px; border-radius: 4px;
+}
+.hero-folder-pill .pill-clear:hover {
+    color: var(--accent);
+}
+
+/* Chat-first composer attachments (portal-attach.js) */
+.portal-attach.enabled { cursor: pointer; opacity: 1; }
+.portal-attach.enabled:hover { border-color: var(--accent); color: var(--accent); }
+.portal-att-vault {
+    background: none; border: 1px solid var(--border); border-radius: 999px;
+    color: var(--text-secondary); font-family: inherit; font-size: 12px;
+    padding: 4px 10px; cursor: pointer;
+}
+.portal-att-vault.active {
+    border-color: var(--accent); color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.portal-att-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }
+.portal-att-chip {
+    display: inline-flex; align-items: center; gap: 6px; max-width: 220px;
+    padding: 4px 8px; border-radius: 6px; font-size: 12px;
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+    color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.portal-att-chip button {
+    background: none; border: none; color: var(--text-secondary);
+    font-size: 13px; line-height: 1; cursor: pointer; padding: 0 2px;
+}
+.portal-att-chip button:hover { color: var(--danger); }
+/* Artifact side panel (portal-artifacts.js). The chat pane keeps its own
+   column layout; only .portal-main turns into a row, and only while an
+   artifact is open — every other state is display:none, so nothing else in
+   the column notices. */
+.portal-artifact { display: none; }
+.portal-main.with-artifact { flex-direction: row; }
+.portal-main.with-artifact .portal-artifact {
+    display: flex; flex-direction: column;
+    width: 46%; min-width: 320px; max-width: 720px;
+    border-left: 1px solid var(--border); min-height: 0;
+    background: var(--bg-surface, var(--bg-card, var(--bg)));
+}
+.portal-art-chip {
+    background: none; border: 1px solid var(--border); border-radius: 999px;
+    color: var(--text-secondary); font-family: inherit; font-size: 11px;
+    padding: 2px 8px; cursor: pointer; white-space: nowrap;
+}
+.portal-art-chip:hover { border-color: var(--accent); color: var(--accent); }
+.portal-art-bar {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 8px 12px; border-bottom: 1px solid var(--border);
+}
+.portal-art-spacer { flex: 1; }
+.portal-art-tab {
+    background: none; border: 1px solid transparent; border-radius: 6px;
+    color: var(--text-secondary); font-family: inherit; font-size: 12px;
+    padding: 4px 10px; cursor: pointer;
+}
+.portal-art-tab.active { border-color: var(--border); color: var(--text); }
+.portal-art-versions, .portal-art-list {
+    background: var(--bg); color: var(--text); font-family: inherit;
+    font-size: 12px; border: 1px solid var(--border); border-radius: 6px;
+    padding: 2px 6px; max-width: 200px;
+}
+.portal-art-body { flex: 1; min-height: 0; overflow: auto; }
+.portal-art-frame { height: 100%; }
+.portal-art-source {
+    margin: 0; padding: 12px; font-size: 12px; line-height: 1.5;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    color: var(--text); white-space: pre-wrap; word-break: break-word;
+}
+/* Narrow: the panel takes the pane rather than squeezing the conversation
+   into a column too thin to read. */
+@media (max-width: 900px) {
+    .portal-main.with-artifact .portal-chat { display: none; }
+    .portal-main.with-artifact .portal-artifact { width: 100%; max-width: none; border-left: 0; }
+}
+
+.portal-conn-row {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    padding: 10px 0; border-bottom: 1px solid var(--border);
+}
+.portal-conn-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.portal-conn-cmd {
+    font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px;
+    word-break: break-all; opacity: 0.85;
+}
+.portal-conn-acts { display: flex; gap: 6px; flex-shrink: 0; }
+.portal-conn-add { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+/* The files that rode with a sent message. */
+.portal-att-sent { font-size: 11px; color: var(--text-secondary); margin: -4px 0 10px 12px; }
+.portal-agent-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Chat-first projects section (portal-projects.js) */
+.portal-projects-search {
+    width: 100%; box-sizing: border-box; margin: 0 0 8px;
+    padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text); font-family: inherit; font-size: 13px;
+}
+.portal-projects-search:focus { outline: none; border-color: var(--accent); }
+.portal-search-hit { flex-direction: column; align-items: flex-start; gap: 2px; }
+.portal-search-snippet {
+    font-size: 11px; color: var(--text-secondary);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+.portal-folder:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ── Iframe state (embedded app in right pane) ───────────────────── */
+
+.portal-iframe-pane {
+    flex: 1; display: none; flex-direction: column; min-height: 0;
+}
+.portal-iframe-pane.open { display: flex; }
+.portal-iframe-pane iframe {
+    flex: 1; border: none; width: 100%; background: var(--bg);
+}
+
+/* ── Find-results state ─────────────────────────────────────────── */
+
+.portal-find {
+    flex: 1; display: none; flex-direction: column; min-height: 0;
+}
+.portal-find.open { display: flex; }
+.portal-find-body {
+    flex: 1; overflow-y: auto;
+    padding: 24px;
+    background: var(--bg);
+}
+.portal-find-results {
+    max-width: 920px; margin: 0 auto;
+    display: flex; flex-direction: column; gap: 24px;
+}
+.portal-find-group h3 {
+    margin: 0 0 12px;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-secondary); opacity: 0.75; font-weight: 600;
+}
+.portal-find-stack {
+    display: grid; gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+.portal-find-card {
+    padding: 12px 16px; border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-surface, var(--bg-card, var(--bg)));
+    cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s;
+    display: flex; flex-direction: column; gap: 4px;
+    text-decoration: none; color: inherit;
+}
+.portal-find-card:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.portal-find-card .fc-title {
+    font-size: 14px; font-weight: 500; color: var(--text-heading);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.portal-find-card .fc-path {
+    font-size: 12px; color: var(--text-secondary); opacity: 0.7;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.portal-find-card .fc-meta {
+    font-size: 11px; color: var(--text-muted); opacity: 0.6;
+    display: flex; gap: 12px;
+}
+.portal-find-empty {
+    padding: 48px 24px; text-align: center;
+    color: var(--text-secondary); opacity: 0.7;
+    font-size: 13px;
+}
+
+/* Portal shows the uniform kernel nav like every other surface (the shared
+   fixed bar, --eos-nav-h tall; theme.css already pads body for it). Fit the shell exactly
+   under it and stop the body scrolling past the shell (the global bottom
+   padding is for FAB-dock pages, not a 100dvh grid shell). */
+body { padding-bottom: 0 !important; overflow: hidden; }
+#portal-shell { position: relative; height: calc(100dvh - var(--eos-nav-h) - env(safe-area-inset-top)); }
+/* …and fills what is left below anything a shared bundle inserts above it in
+   flow — the AI-offline banner (eos-components.js) is the body's first child.
+   The calc above cannot see it, so with the banner up the shell's bottom (the
+   composer, the sidebar footer) went off screen. Not in quick mode, whose
+   window is sized FROM the document height. */
+html:not(.portal-quick-mode) body { display: flex; flex-direction: column; height: 100dvh; box-sizing: border-box; }
+
+/* The close action lives in the drawer header. The opener sits inside the
+   shell so it also clears any banner inserted below the kernel nav. */
+#portal-sidebar-toggle {
+    display: none; position: absolute; top: 8px; left: 16px;
+    place-items: center; width: 44px; height: 44px;
+    border-radius: var(--radius); background: var(--bg-surface);
+    font-size: 18px; opacity: 1;
+}
+#portal-sidebar-toggle:hover { border-color: var(--border-strong); background: var(--bg-card-hover); }
+
+@media (min-width: 721px) {
+    #portal-shell.sidebar-hidden #portal-sidebar-toggle { display: inline-grid; }
+    #portal-shell.sidebar-hidden #portal-sidebar { visibility: hidden; }
+    #portal-shell.sidebar-hidden .portal-chat-header { padding-left: 72px; }
+}
+@media (max-width: 720px) {
+    #portal-shell { grid-template-columns: minmax(0, 1fr); }
+    #portal-shell #portal-sidebar {
+        padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+        border-right: 1px solid var(--border); background: var(--bg-surface);
+    }
+    #portal-shell:not(.sidebar-open) #portal-sidebar {
+        visibility: hidden;
+        transition: transform var(--dur-base), visibility 0s var(--dur-base);
+    }
+    #portal-shell:not(.sidebar-open) #portal-sidebar-toggle { display: inline-grid; }
+    #portal-sidebar .portal-sidebar-control { min-width: 44px; min-height: 44px; }
+    .portal-side-search .eos-search-input { font-size: 16px; }
+    .portal-new-row .eos-chat-new-btn, .portal-new-room { min-height: 44px; }
+    body:has(#portal-shell.sidebar-open) :is(#eos-fab-dock, .eos-fab-pill) { display: none !important; }
+    .portal-hero { padding: 64px 16px 32px; } /* clear the floating sidebar toggle */
+    .portal-hero .portal-title { font-size: var(--fs-h2) !important; } /* shared mobile h2 override */
+    .portal-brand { width: 32px; height: 32px; }
+    .portal-chat-header { padding: 12px 16px 12px 72px; } /* clear toggle button */
+    .portal-messages-inner { padding: 0 16px; }
+    .portal-chat-composer-wrap { padding: 12px 16px 16px; }
+}
+
+@media (max-width: 640px) {
+    html:not(.portal-quick-mode) .portal-hero .portal-input { font-size: 16px; }
+    html:not(.portal-quick-mode) .portal-hero .portal-attach:disabled { display: none; }
+    .portal-chip { padding-inline: 10px; }
+    .portal-chip .ico { display: none; }
+}
+
+/* ── Quick entry (?quick=1 / ?launcher=1) — portal-quick.js ───────────────
+   A small always-on-top window that is only a composer. The page is sized to
+   its CONTENT here, not the other way round: the shell resizes the window to
+   what `body` measures. So every rule in the full-height chain has to be
+   undone, or the measurement is just the viewport height handed back.
+   The class is set on <html> AND <body>, so the first rule reaches both. */
+.portal-quick-mode { height: auto; overflow: hidden; }
+/* theme.css reserves 46px at the top of every page for the fixed nav, with
+   !important. The nav is hidden here, so that space is a dead strip AND it
+   silently taxes the measured height. Only !important can take it back. */
+.portal-quick-mode body { padding-top: 0 !important; }
+/* #portal-shell carries .eos-chat-shell, whose own height rules live in the
+   shared bundle — the id keeps this specific enough to win without !important. */
+.portal-quick-mode #portal-shell,
+.portal-quick-mode .portal-main { height: auto; min-height: 0; display: block; }
+.portal-quick-mode .portal-hero {
+    flex: none; overflow: visible; display: block; padding: 12px 14px;
+}
+.portal-quick-mode .portal-hero-inner { max-width: none; gap: 10px; }
+.portal-quick-mode .portal-chips { justify-content: center; }
+/* The thread view, once a message has been sent. `.portal-main` is `block`
+   above, so `.portal-chat`'s `flex: 1` resolves against nothing and
+   `.portal-messages`' `flex: 1; overflow-y: auto` never gets a bounded height —
+   the transcript would grow past the 720px ceiling with no scrollbar, pushing
+   the reply composer out of the window entirely. Bounding the transcript is
+   what keeps the composer inside a window that has stopped growing. */
+.portal-quick-mode .portal-chat { display: block; }
+/* An ABSOLUTE cap, for the reason spelled out on `.portal-input` below — a `vh`
+   cap here measures the window this page is itself asking the shell to resize,
+   so the transcript grows, the window grows, the cap grows, and the panel steps
+   downward over several bridge round-trips before settling well under the 720px
+   ceiling. 480 = QUICK_MAX_HEIGHT 720 - the 200px composer cap - ~40px of
+   padding and chips, so a full transcript reaches the ceiling instead of a
+   fixed point around 345. */
+.portal-quick-mode .portal-messages {
+    flex: none; max-height: 480px; overflow-y: auto; padding: 10px 0;
+}
+/* The artifact panel is a side-by-side layout (`flex-direction: row`), which is
+   inert under `display: block` and would stack below the conversation in a
+   360-720px window. It belongs in the main window; Ctrl+Enter is the way there. */
+.portal-quick-mode .portal-artifact { display: none; }
+/* Everything a hotkey composer is not. The greeting, because the user pressed
+   a key to type rather than to be asked what they want. The home strip,
+   because it is a browsing surface and measured 116px of a 313px panel. The
+   nav, sidebar and FAB dock, because there is nowhere to navigate to in a
+   window this size — and the dock in particular sits on top of the verb chips.
+   All stay in the DOM, so nothing that touches them has to know about quick mode.
+
+   In CSS rather than in portal-quick.js, which is where this hiding used to
+   live: several of these are injected by eos.js through an async <script>, so
+   the JS version needed a MutationObserver and a 3s window to catch whatever
+   landed late. A stylesheet needs neither, and cannot lose the race.
+
+   The FAB dock needs !important, and only it does: EOS_UI.closeModal calls
+   `_fabYield(false)`, which sets `display: flex` INLINE on every modal close —
+   so opening and closing any dialog in the panel would otherwise bring the dock
+   back permanently, on top of the chips. (The JS version this replaced set an
+   inline style too, which is why it never hit this.) */
+.portal-quick-mode #eos-fab-dock { display: none !important; }
+.portal-quick-mode .portal-hero-header,
+.portal-quick-mode .portal-greeting-row,
+.portal-quick-mode .portal-launch,
+.portal-quick-mode .portal-board,
+.portal-quick-mode .portal-home-strip,
+html.portal-quick-mode #portal-shell #portal-sidebar-toggle,
+.portal-quick-mode .eos-chat-sidebar,
+.portal-quick-mode > nav.nav { display: none; }
+/* An ABSOLUTE cap, never a `vh` one. `vh` is the window height, and the window
+   height is what this page is asking the shell to set — so a `vh` cap makes the
+   measurement depend on the thing being measured: the input grows, the window
+   grows, the cap grows, and the panel steps downward over several round-trips
+   before settling. It also silently caps the input at a fraction of a window it
+   is itself shrinking, no matter how much of the 720px ceiling is free. */
+.portal-quick-mode .portal-input { max-height: 200px; }
+/* Frameless: no title bar, so the top edge is the panel's own edge. */
+.portal-quick-mode .portal-composer { margin-top: 0; }
+</style>
+<link rel="stylesheet" href="/portal/pages/portal-ime.css">
+</head>
+<body data-own-launcher-mode>
+<div class="eos-chat-shell" id="portal-shell">
+
+<button type="button" class="eos-chat-toggle" id="portal-sidebar-toggle"
+        onclick="toggleSidebar()" title="Open sidebar (Ctrl+B)"
+        aria-label="Open sidebar" aria-controls="portal-sidebar" aria-expanded="false">&#9776;</button>
+<div class="eos-chat-scrim" id="portal-sidebar-scrim" onclick="toggleSidebar()"></div>
+
+<aside class="eos-chat-sidebar" id="portal-sidebar" aria-label="Portal sidebar">
+    <div class="eos-chat-sidebar-header">
+        <div class="portal-side-brand">
+            <img src="/static/favicon.svg" alt="" width="24" height="24">
+            <h1>EmptyOS</h1>
+        </div>
+        <div class="eos-chat-sidebar-actions">
+            <a class="portal-sidebar-control" href="/hub/" title="Hub dashboard">Hub</a>
+            <button type="button" class="portal-sidebar-control" id="portal-sidebar-close"
+                    onclick="toggleSidebar()" title="Close sidebar (Ctrl+B)" aria-label="Close sidebar"
+                    aria-controls="portal-sidebar" aria-expanded="true">&times;</button>
+        </div>
+    </div>
+    <div class="portal-new-row">
+        <button type="button" class="eos-chat-new-btn" onclick="newThread()">+ New thread</button>
+        <!-- A room groups threads under shared instructions. Always reachable,
+             not only once a room exists (createFolder, portal-sidebar.js). -->
+        <button type="button" class="portal-new-room" onclick="createFolder()"
+            title="Group threads under shared instructions">New room</button>
+    </div>
+
+    <div class="portal-side-search" id="portal-search"></div>
+
+    <!-- The ONE scroller: header, search and footer stay put around it. -->
+    <div class="portal-side-scroll" id="portal-side-scroll">
+        <!-- Chat-first only: chat projects, Recent chats, chat search (portal-projects.js). -->
+        <div class="portal-side-section" id="portal-projects-section" style="display:none"></div>
+
+        <div class="portal-side-section" id="portal-pinned-section" style="display:none">
+            <h3>Pinned</h3>
+            <div class="portal-rooms-list" id="portal-pinned-list"></div>
+        </div>
+
+        <!-- Room folders (when any exist), then one Recent list across every
+             backend, grouped by day (portal-recent.js renders the model). -->
+        <div class="portal-rooms-list" id="portal-rooms">
+            <div class="portal-empty">Loading&hellip;</div>
+        </div>
+    </div>
+
+    <nav class="portal-side-foot" aria-label="Apps">
+        <a class="portal-side-link" id="portal-coding-all" href="/cockpit/" hidden>All coding sessions</a>
+        <a class="portal-side-link" id="side-link-projects" href="#app:projects" title="Projects"
+            onclick="event.preventDefault();_navToApp('projects');"><span class="ico" aria-hidden="true">&#x25A4;</span><span class="lbl">Projects</span></a>
+        <a class="portal-side-link" id="side-link-settings" href="#app:settings" title="Settings"
+            onclick="event.preventDefault();_navToApp('settings');"><span class="ico" aria-hidden="true">&#x2699;</span><span class="lbl">Settings</span></a>
+        <a class="portal-side-link" href="#" onclick="event.preventDefault();_openAppsDrawer();"
+            title="Browse every installed app"><span class="ico" aria-hidden="true">&#x229E;</span><span class="lbl">All apps</span></a>
+    </nav>
+</aside>
+
+<main class="portal-main">
+
+    <nav class="ime-quick-launch ime-quick-tabs" aria-label="快捷操作">
+        <button type="button" class="eos-btn eos-btn-sm" data-ime-open="capture">随手记</button>
+        <button type="button" class="eos-btn eos-btn-sm" data-ime-open="project">项目</button>
+        <button type="button" class="eos-btn eos-btn-sm" data-ime-open="proofread">校对</button>
+    </nav>
+    <section id="ime-quick-actions" class="ime-quick" hidden aria-label="EmptyOS Quick">
+        <header class="ime-quick-header">
+            <nav class="ime-quick-tabs" aria-label="快捷操作">
+                <button type="button" class="eos-btn" data-ime-view="capture">随手记</button>
+                <button type="button" class="eos-btn" data-ime-view="project">项目</button>
+                <button type="button" class="eos-btn" data-ime-view="proofread">校对</button>
+            </nav>
+            <button type="button" class="eos-btn" id="ime-quick-close" aria-label="关闭">&times;</button>
+        </header>
+        <div id="ime-quick-project-context" class="ime-quick-row" hidden>
+            <strong id="ime-quick-project-name"></strong>
+            <button type="button" class="eos-btn eos-btn-sm" id="ime-quick-deactivate">停用词表</button>
+        </div>
+        <form id="ime-quick-entry" class="ime-quick-entry">
+            <label id="ime-quick-project-operation" hidden>
+                操作
+                <select id="ime-quick-operation">
+                    <option value="open">打开项目</option>
+                    <option value="find">查当前项目</option>
+                    <option value="task">存为项目任务</option>
+                    <option value="decision">记录为决定</option>
+                    <option value="terms">加入项目词表</option>
+                </select>
+            </label>
+            <label id="ime-quick-input-label" for="ime-quick-input">记到收件箱</label>
+            <div class="ime-quick-terms" id="ime-quick-term-fields" hidden>
+                <label>拼音<input id="ime-quick-term-pinyin" maxlength="160" autocomplete="off"></label>
+                <label>中文<input id="ime-quick-term-chinese" maxlength="160" autocomplete="off"></label>
+                <label>首选英文<input id="ime-quick-term-english" maxlength="160" autocomplete="off"></label>
+            </div>
+            <div class="ime-quick-row">
+                <input id="ime-quick-input" autocomplete="off" maxlength="1000" required>
+                <button id="ime-quick-submit" class="eos-btn eos-btn-primary" type="submit">保存</button>
+            </div>
+        </form>
+        <div id="ime-quick-projects" class="ime-quick-scroll" hidden></div>
+        <div id="ime-proofread" hidden>
+            <div class="ime-quick-row ime-quick-heading">
+                <h2>校对英文</h2>
+                <label class="ime-quick-region">
+                    英语地区
+                    <select id="ime-proofread-region">
+                        <option value="au">澳式</option>
+                        <option value="gb">英式</option>
+                        <option value="us">美式</option>
+                    </select>
+                </label>
+            </div>
+            <div class="ime-quick-scroll">
+                <label for="ime-proofread-input" id="ime-proofread-label">英文原文</label>
+                <textarea id="ime-proofread-input" maxlength="4000" rows="4" placeholder="粘贴要校对的英文"></textarea>
+                <div id="ime-proofread-preview" hidden></div>
+                <div id="ime-proofread-finding" class="ime-quick-finding" hidden>
+                    <div class="ime-quick-diff">
+                        <del id="ime-proofread-original"></del>
+                        <span aria-hidden="true">→</span>
+                        <ins id="ime-proofread-replacement"></ins>
+                    </div>
+                    <p id="ime-proofread-reason"></p>
+                    <div class="ime-quick-row">
+                        <button type="button" class="eos-btn" id="ime-proofread-accept">接受</button>
+                        <button type="button" class="eos-btn" id="ime-proofread-ignore">忽略</button>
+                    </div>
+                </div>
+                <details id="ime-rewrite-control" hidden>
+                    <summary>本机写作</summary>
+                    <div class="ime-quick-row">
+                        <select id="ime-rewrite-operation" aria-label="写作操作">
+                            <option value="clarity">清晰度</option>
+                            <option value="tone">专业语气</option>
+                            <option value="translate">中译英</option>
+                        </select>
+                        <button type="button" class="eos-btn" id="ime-rewrite-run">预览</button>
+                    </div>
+                    <div id="ime-rewrite-preview" class="ime-quick-finding" hidden>
+                        <strong>写作预览</strong>
+                        <span id="ime-rewrite-model"></span>
+                        <p id="ime-rewrite-text"></p>
+                        <div class="ime-quick-row">
+                            <button type="button" class="eos-btn eos-btn-primary" id="ime-rewrite-accept">接受预览</button>
+                            <button type="button" class="eos-btn" id="ime-rewrite-cancel">放弃预览</button>
+                        </div>
+                    </div>
+                </details>
+            </div>
+            <footer class="ime-quick-footer">
+                <button type="button" class="eos-btn" id="ime-proofread-undo" disabled>撤销</button>
+                <button type="button" class="eos-btn" id="ime-proofread-edit" hidden>重新粘贴</button>
+                <button type="button" class="eos-btn eos-btn-primary" id="ime-proofread-check">检查</button>
+                <button type="button" class="eos-btn eos-btn-primary" id="ime-proofread-copy" hidden>复制结果</button>
+                <button type="button" class="eos-btn" id="ime-proofread-marks" title="返回原文窗口，在选区标出校对建议" hidden>在原文中标出</button>
+                <button type="button" class="eos-btn" id="ime-proofread-live" title="返回原窗口，持续检查此选区。按 Esc 或离开选区即可停止。" hidden>在原文中持续校对</button>
+                <button type="button" class="eos-btn eos-btn-primary" id="ime-proofread-apply" hidden>应用到原文</button>
+                <button type="button" class="eos-btn" id="ime-proofread-project" hidden>用于项目操作</button>
+            </footer>
+        </div>
+        <p id="ime-quick-status" class="ime-quick-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- HERO STATE: shown when no thread is open -->
+    <div class="portal-hero" id="portal-hero">
+        <div class="portal-hero-inner">
+            <header class="portal-hero-header">
+                <img class="portal-brand" src="/static/favicon.svg" alt="" width="40" height="40">
+                <div class="portal-hero-heading">
+                    <div class="portal-hero-meta">
+                        <p class="portal-greeting-row" id="portal-greeting"></p>
+                        <span class="hub-hero-weather" id="hub-hero-weather"></span>
+                    </div>
+                    <h2 class="portal-title">What shall we think through?</h2>
+                </div>
+            </header>
+
+            <div class="hero-folder-pill" id="hero-folder-pill" style="display:none">
+                <span class="pill-label">Creating in</span>
+                <strong id="hero-folder-name"></strong>
+                <button class="pill-clear" onclick="_clearFolderContext()" title="Top-level instead">&times;</button>
+            </div>
+
+            <div class="portal-composer">
+                <textarea
+                    id="hero-input"
+                    class="portal-input"
+                    aria-label="Message"
+                    placeholder="How can I help you today?"
+                    rows="1"></textarea>
+                <div class="portal-composer-actions">
+                    <div class="portal-actions-left">
+                        <button class="portal-attach" title="Attach (coming soon)" disabled>+</button>
+                        <!-- Conversation-backend mode switch (the unified door). Only
+                             meaningful for the Think verb; JS hides it for one-shot verbs. -->
+                        <!-- role=radiogroup: one-of-N selection (affordance-audit buttons-as-tabs
+                             advisory). Code is an ACTION (opens the workspace pane), not a
+                             persistent selection, so it stays a plain button outside the radio set. -->
+                        <div class="portal-backend-select" id="portal-backend-select" role="radiogroup" aria-label="Conversation backend">
+                            <!-- Chat: shown only with [apps.portal] feature.chat-first.enabled (portal-chat.js). -->
+                            <button class="portal-bk" role="radio" aria-checked="false" data-backend="chat" title="Chat with your assistant — vault, files, web and apps" style="display:none"><span>&#x2726;</span>Chat</button>
+                            <button class="portal-bk active" role="radio" aria-checked="true" data-backend="rooms" title="Multi-participant chat + verbs"><span>&#x1F3E0;</span>Rooms</button>
+                            <button class="portal-bk" role="radio" aria-checked="false" data-backend="assistant" title="Vault Q&amp;A + multi-provider"><span>&#x1F4AC;</span>Assistant</button>
+                            <button class="portal-bk" role="radio" aria-checked="false" data-backend="agent" title="Autonomous tool-loop (reads, edits, runs — with per-tool approval)"><span>&#x1F916;</span>Agent</button>
+                            <button class="portal-bk" data-backend="code" title="Code workspace — file tree, diff, terminal, agent chat" style="display:none"><span>&#x2328;</span>Code</button>
+                        </div>
+                        <!-- Chat-first only: the other modes behind one menu. An action (opens
+                             a dialog), so it sits outside the radiogroup. -->
+                        <button type="button" class="portal-bk" id="portal-bk-more" data-backend="more" aria-haspopup="dialog" title="Rooms, Assistant, Agent (coding), Code" style="display:none">More &#x25BE;</button>
+                    </div>
+                    <div class="portal-send-row">
+                        <!-- Chat-first: model for the next new chat (EOS_UI.modelPillHtml, portal-chat.js). -->
+                        <span id="hero-model" style="display:none"></span>
+                        <span class="portal-model" id="hero-mode-label">Think</span>
+                        <button class="portal-send" id="hero-send" onclick="submitFromHero()">Send</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="portal-entry">
+                <!-- Typing one app name: Enter opens it; a partial name offers
+                     matching apps (portal-launch.js). Empty otherwise. -->
+                <div class="portal-launch" id="hero-launch" aria-live="polite"></div>
+
+                <div class="portal-chips" id="portal-chips" role="radiogroup" aria-label="Composer verb">
+                    <button class="portal-chip active" role="radio" aria-checked="true" data-verb="think" title="Chat in a new thread"><span class="ico" aria-hidden="true">&#x1F4AD;</span>Think</button>
+                    <button class="portal-chip" role="radio" aria-checked="false" data-verb="capture" title="Save as capture, task, journal entry, or KB note"><span class="ico" aria-hidden="true">&#x270D;</span>Capture</button>
+                    <button class="portal-chip" role="radio" aria-checked="false" data-verb="find" title="Search across vault, threads, and apps"><span class="ico" aria-hidden="true">&#x1F50D;</span>Find</button>
+                    <button class="portal-chip" role="radio" aria-checked="false" data-verb="learn" title="Process as video digest or KB note"><span class="ico" aria-hidden="true">&#x1F4DA;</span>Learn</button>
+                    <button class="portal-chip disabled" role="radio" aria-checked="false" data-verb="adaptive" aria-disabled="true"
+                        title="Coming soon &mdash; will route to the right verb based on what you type">
+                        <span class="ico" aria-hidden="true">&#x2726;</span>Adaptive
+                    </button>
+                </div>
+            </div>
+
+            <!-- Home strip: continue-where-you-left-off + needs-you chips.
+                 Lazy, fail-soft, hidden when empty — the composer stays the star. -->
+            <div class="portal-home-strip" id="portal-home-strip">
+                <section class="portal-resume" aria-labelledby="portal-resume-title">
+                    <h3 id="portal-resume-title">Recent conversations</h3>
+                    <div class="portal-continue" id="portal-continue"></div>
+                </section>
+                <section class="portal-resume" aria-labelledby="portal-coding-title">
+                    <h3 id="portal-coding-title">Coding sessions</h3>
+                    <div class="portal-continue" id="portal-coding-sessions"></div>
+                </section>
+                <div class="portal-status-chips" id="portal-status-chips"></div>
+            </div>
+        </div>
+
+        <!-- Home board: the hub's companion lanes + panel contributions, painted
+             by the shared /static/eos-hub-renderers.js (portal-home.js). Hidden
+             until a lane answers; never loaded in quick-entry mode. -->
+        <div class="portal-board" id="portal-board" style="display:none">
+            <div id="portal-next"></div>
+            <div id="portal-now"></div>
+            <div id="portal-today"></div>
+            <div id="portal-continue-notes"></div>
+            <div id="portal-quick" class="hub-quick-zone"></div>
+            <div id="portal-explore"></div>
+        </div>
+    </div>
+
+    <!-- FIND STATE: vault search results in the right pane -->
+    <div class="portal-find" id="portal-find">
+        <div class="portal-chat-header">
+            <span class="portal-chat-name">Find</span>
+            <span class="portal-chat-mode" id="portal-find-query"></span>
+            <button class="portal-chat-close" onclick="newThread()" title="Back to home">&times;</button>
+        </div>
+        <div class="portal-find-body" id="portal-find-body">
+            <div class="portal-find-results" id="portal-find-results"></div>
+        </div>
+    </div>
+
+    <!-- IFRAME STATE: embedded app in the right pane (sidebar persists) -->
+    <div class="portal-iframe-pane" id="portal-iframe-pane">
+        <div class="portal-chat-header">
+            <span class="portal-chat-name" id="portal-iframe-name"></span>
+            <a class="portal-chat-mode" id="portal-iframe-open" href="#" target="_blank"
+                rel="noopener" title="Open in new tab">&#x2197;</a>
+            <button class="portal-chat-close" onclick="newThread()" title="Back to home">&times;</button>
+        </div>
+        <iframe id="portal-iframe-frame" src="about:blank"
+            sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-downloads"></iframe>
+    </div>
+
+    <!-- CHAT STATE: shown when a thread is open -->
+    <div class="portal-chat" id="portal-chat">
+        <div class="portal-chat-header">
+            <span class="portal-chat-name" id="portal-chat-name"></span>
+            <span class="portal-chat-mode" id="portal-chat-mode" style="display:none"></span>
+            <span class="portal-agent-status" id="portal-agent-status" style="display:none" title="Agent connection / turn status"></span>
+            <span class="portal-chat-model" id="portal-chat-model" style="display:none" title="Active model for this thread"></span>
+            <button class="portal-jump-btn" id="portal-jump-btn"
+                onclick="openJumpToSegment()" title="Jump to a day or session in this thread"
+                style="display:none">&#x1F4C5; <span id="portal-jump-label"></span></button>
+            <button class="portal-art-chip" id="portal-art-chip" style="display:none"
+                title="Artifacts this chat produced"></button>
+            <button class="portal-art-chip" id="portal-chat-mcp" style="display:none"
+                title="Connectors this chat may use"></button>
+            <button class="portal-chat-close" onclick="newThread()" title="Back to home">&times;</button>
+        </div>
+        <div class="portal-messages" id="portal-messages">
+            <div class="portal-messages-inner" id="portal-messages-inner"></div>
+        </div>
+        <div class="portal-chat-composer-wrap">
+            <div class="portal-composer">
+                <textarea
+                    id="chat-input"
+                    class="portal-input"
+                    placeholder="Reply&hellip;"
+                    rows="1"></textarea>
+                <div class="portal-composer-actions">
+                    <button class="portal-attach" title="Attach (coming soon)" disabled>+</button>
+                    <div class="portal-send-row">
+                        <button class="portal-agent-stop" id="portal-agent-stop" style="display:none" onclick="_agentCancel()" title="Stop this agent turn">&#x25A0; Stop</button>
+                        <button class="portal-send" id="chat-send" onclick="sendInThread()">Send</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ARTIFACT PANEL: beside the chat when a turn produced one (portal-artifacts.js) -->
+    <aside class="portal-artifact" id="portal-artifact"></aside>
+
+</main>
+
+</div>
+
+<!-- Concern siblings load first; portal.js (state, routing, boot) last, since
+     its boot code calls into them at parse time. One global scope. -->
+<script src="/static/eos-agent-view.js"></script>
+<script src="/static/eos-hub-renderers.js"></script>
+<script src="/portal/pages/portal-agent.js"></script>
+<script src="/portal/pages/portal-verbs.js"></script>
+<script src="/portal/pages/portal-recent.js"></script>
+<script src="/portal/pages/portal-sidebar.js"></script>
+<script src="/portal/pages/portal-projects.js"></script>
+<script src="/portal/pages/portal-attach.js"></script>
+<script src="/portal/pages/portal-artifacts.js"></script>
+<script src="/portal/pages/portal-connectors.js"></script>
+<script src="/portal/pages/portal-chat.js"></script>
+<script src="/portal/pages/portal-quick.js"></script>
+<script type="module" src="/portal/pages/portal-ime.mjs"></script>
+<script src="/portal/pages/portal-home.js"></script>
+<script src="/portal/pages/portal-launch.js"></script>
+<script src="/portal/pages/portal.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+[app]
+id = "hands-free"
+store_category = "ai"
+name = "Hands-Free"
+version = "0.1.0"
+description = "Gesture-as-push-to-talk control mode. Open_Palm raises hand → voice command → gesture confirms. Routes through the command palette; no new app wiring needed. Camera + mic bytes stay on the device (Web Speech API uses Google servers for STT — noted in consent)."
+dimensions = ["intellectual", "physical"]
+
+[app.entry]
+module = "app"
+class = "HandsFreeApp"
+
+[requires]
+capabilities = ["think"]
+# gesture only feeds the `gesture:detected` listener; the overlay runs its own
+# gesture loop, so hands-free works without it. Optional, because gesture is a
+# labs app and never reaches the tiers hands-free ships in.
+apps = []
+optional_apps = ["gesture"]
+
+[provides.cli]
+commands = ["hands-free"]
+
+[provides.web]
+prefix = "/hands-free"
+
+[provides.events]
+emits = ["handsfree:dispatched"]
+subscribes = [
+    "gesture:detected",
+    "focus:completed",
+    "task:completed",
+    "task:added",
+    "capture:saved",
+    "journal:entry",
+    "journal:milestone",
+]
+
+[provides.settings]

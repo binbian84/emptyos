@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Search - EmptyOS</title>
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/eos-components.css">
+<style>
+/* === Layout === */
+.page { max-width:720px; margin:0 auto; padding:0 16px env(safe-area-inset-bottom) }
+
+/* === Search Hero === */
+.search-hero {
+  padding:32px 0 0;
+  text-align:center;
+  animation:fadeDown 0.4s ease;
+  transition:padding 0.3s, text-align 0.3s;
+}
+.search-hero.compact {
+  padding:12px 0 0;
+  text-align:left;
+}
+.search-hero h1 {
+  font-size:32px; font-weight:800; color:var(--text-heading);
+  letter-spacing:-0.03em; margin-bottom:2px;
+  transition:font-size 0.3s;
+}
+.search-hero.compact h1 { font-size:18px; }
+.search-hero .tagline {
+  font-size:14px; color:var(--text-muted);
+  transition:opacity 0.2s, height 0.2s;
+}
+.search-hero.compact .tagline { opacity:0; height:0; overflow:hidden; margin:0; }
+
+/* === Search Bar — visual shell lives in eos-components.css (.eos-search*).
+   Only search-app-specific layout (margin, hero compact transition) lives here. === */
+.search-bar-wrap {
+  margin:16px 0 0;
+  animation:fadeDown 0.4s ease 0.05s both;
+  transition:margin 0.3s;
+}
+.search-hero.compact + .search-bar-wrap,
+.search-bar-wrap.compact { margin:8px 0 0; }
+
+/* History dropdown */
+.search-history {
+  position:absolute; top:100%; left:0; right:0;
+  background:var(--bg-surface); border:1px solid var(--border-strong);
+  border-radius:14px; margin-top:4px; z-index:50;
+  display:none; overflow:hidden;
+  box-shadow:0 8px 32px var(--shadow);
+}
+.search-history.show { display:block; }
+.sh-header { padding:8px 16px 4px; font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; }
+.sh-item {
+  display:flex; align-items:center; gap:12px; padding:8px 16px;
+  font-size:14px; color:var(--text-secondary); cursor:pointer; transition:background 0.12s;
+}
+.sh-item:hover { background:color-mix(in srgb,var(--accent) 8%,transparent); color:var(--text); }
+.sh-icon { font-size:13px; opacity:0.4; }
+.sh-text { flex:1; }
+.sh-remove {
+  opacity:0; font-size:12px; color:var(--text-muted); cursor:pointer; padding:2px 8px; border-radius:6px;
+}
+.sh-item:hover .sh-remove { opacity:1; }
+.sh-remove:hover { color:var(--danger); background:color-mix(in srgb,var(--danger) 10%,transparent); }
+
+/* === Controls Bar === */
+.controls-bar {
+  display:flex; align-items:center; gap:8px;
+  margin:12px 0; flex-wrap:wrap;
+  animation:fadeDown 0.4s ease 0.1s both;
+}
+.mode-toggle {
+  display:flex; background:var(--bg-card); border:1px solid var(--border);
+  border-radius:8px; padding:2px; gap:2px;
+}
+.mode-btn {
+  padding:8px 16px; font-size:13px; font-weight:500;
+  border:none; border-radius:8px; cursor:pointer;
+  color:var(--text-secondary); background:transparent;
+  transition:background 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s, transform 0.2s, opacity 0.2s; font-family:inherit;
+}
+.mode-btn.active { background:var(--accent); color: var(--accent-ink); font-weight:600; }
+.mode-btn:not(.active):hover { color:var(--text); background:color-mix(in srgb,var(--accent) 8%,transparent); }
+
+/* Filters: one row per question (where / type / when), each a shared filter bar. */
+.filters { display:flex; flex-direction:column; gap:8px; margin:0 0 12px; }
+.filters[hidden], .filter-note[hidden] { display:none; }
+.filter-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.filter-label { flex:0 0 48px; font-size:12px; font-weight:600; color:var(--text-muted); }
+.filter-row .eos-filter-bar { margin-bottom:0; flex:1; min-width:0; gap:6px; }
+.filter-row .eos-filter-pill { padding:6px 12px; font-size:12px; border-radius:8px; }
+.filter-sort { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--text-muted); }
+.filter-sort select {
+  background:var(--bg-card); color:var(--text); border:1px solid var(--border);
+  border-radius:8px; padding:4px 8px; font:inherit; font-weight:400;
+}
+.filter-note { font-size:12px; color:var(--text-muted); }
+/* A file row is not itself a button — its two actions are — so it does not light up on hover. */
+.file-hit, .file-hit:hover { display:flex; align-items:center; gap:12px; cursor:default; border-color:var(--border); background:var(--bg-card); }
+.file-hit-info { flex:1; min-width:0; }
+.file-hit-info > span { display:block; }
+.file-hit-actions { display:flex; gap:8px; flex-shrink:0; }
+.file-preview-frame { width:100%; height:72vh; border:0; display:block; }
+.file-preview-img { max-width:100%; max-height:72vh; display:block; margin:0 auto; }
+.file-preview-text { max-height:72vh; overflow:auto; margin:0; white-space:pre-wrap; word-break:break-word; font-family:var(--mono); font-size:12px; color:var(--text); }
+@media (max-width:640px) { .file-hit, .file-hit:hover { flex-direction:column; align-items:stretch; } }
+.search-status {
+  font-size:13px; color:var(--text-muted); min-height:20px;
+}
+.search-status .count { color:var(--accent); font-weight:600; }
+
+/* === Landing Dashboard (pre-search) === */
+.landing { animation:fadeDown 0.35s ease 0.15s both; }
+.landing.hidden { display:none; }
+
+/* Stats row */
+.stats-row {
+  display:grid; grid-template-columns:repeat(4,1fr); gap:8px;
+  margin-bottom:16px;
+}
+
+/* Section headers */
+.section-header {
+  display:flex; align-items:center; justify-content:space-between;
+  margin:24px 0 12px; padding:0 2px;
+}
+.section-title { font-size:12px; font-weight:700; color:var(--text-heading); text-transform:uppercase; letter-spacing:0.5px; }
+.section-note { font-size:12px; color:var(--text-muted); }
+.section-more { font-size:12px; color:var(--text-muted); cursor:pointer; }
+.section-more:hover { color:var(--accent); }
+
+/* Recent files */
+.recent-grid {
+  display:grid; grid-template-columns:repeat(2,1fr); gap:8px;
+}
+.recent-card {
+  background:var(--bg-card); border:1px solid var(--border);
+  border-radius:14px; padding:12px 16px; cursor:pointer;
+  transition:background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s; overflow:hidden;
+}
+.recent-card:hover {
+  border-color:color-mix(in srgb,var(--accent) 40%,transparent);
+  background:var(--bg-card-hover);
+}
+.recent-name {
+  font-size:14px; font-weight:600; color:var(--text-heading);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.recent-folder {
+  font-size:11px; color:var(--text-muted); margin-top:2px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  font-family:var(--mono);
+}
+.recent-ago {
+  font-size:11px; color:var(--accent); margin-top:4px; font-weight:500;
+}
+
+/* Folder browser */
+.folder-grid {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:8px;
+}
+.folder-card {
+  background:var(--bg-card); border:1px solid var(--border);
+  border-radius:14px; padding:12px; cursor:pointer; transition:background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s;
+  display:flex; align-items:center; gap:12px;
+}
+.folder-card:hover {
+  border-color:color-mix(in srgb,var(--accent) 40%,transparent);
+  background:var(--bg-card-hover);
+}
+.folder-icon { font-size:22px; flex-shrink:0; }
+.folder-info { flex:1; min-width:0; }
+.folder-name {
+  font-size:13px; font-weight:600; color:var(--text-heading);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.folder-count { font-size:11px; color:var(--text-muted); }
+
+/* Tag cloud */
+.tag-cloud { display:flex; flex-wrap:wrap; gap:8px; }
+.tag-chip {
+  padding:4px 12px; font-size:12px; font-weight:500;
+  border:1px solid var(--border); border-radius:14px;
+  color:var(--text-secondary); cursor:pointer; transition:background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s;
+  background:transparent;
+}
+.tag-chip:hover { border-color:var(--accent); color:var(--accent); background:color-mix(in srgb,var(--accent) 6%,transparent); }
+.tag-chip .tag-count { font-size:10px; color:var(--text-muted); margin-left:4px; }
+
+/* Recent searches */
+.recent-searches { display:flex; flex-wrap:wrap; gap:8px; }
+.rs-chip {
+  display:flex; align-items:center; gap:8px;
+  padding:8px 12px; font-size:13px;
+  background:var(--bg-card); border:1px solid var(--border);
+  border-radius:8px; color:var(--text-secondary);
+  cursor:pointer; transition:background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s;
+}
+.rs-chip:hover { border-color:var(--accent); color:var(--accent); }
+.rs-icon { font-size:12px; opacity:0.4; }
+
+/* === AI Answer Panel === */
+.ai-answer {
+  display:none;
+  background:color-mix(in srgb,var(--accent) 6%,var(--bg-card));
+  border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);
+  border-left:3px solid var(--accent);
+  border-radius:14px; padding:24px; margin-bottom:16px;
+  animation:cardIn 0.35s ease; line-height:1.7;
+}
+.ai-answer.show { display:block; }
+.ai-answer-header {
+  display:flex; align-items:center; gap:8px; margin-bottom:12px;
+  font-size:12px; font-weight:600; color:var(--accent);
+  text-transform:uppercase; letter-spacing:0.5px;
+}
+.ai-answer-body { font-size:15px; color:var(--text); line-height:1.8; }
+.ai-answer-body h3 { font-size:16px; font-weight:700; color:var(--text-heading); margin:12px 0 8px }
+.ai-answer-body h4 { font-size:15px; font-weight:600; color:var(--text-heading); margin:12px 0 4px }
+.ai-answer-body strong { font-weight:600; color:var(--text-heading) }
+.ai-answer-body ul,.ai-answer-body ol { padding-left:24px; margin:8px 0 }
+.ai-answer-body li { margin:4px 0 }
+.ai-answer-body p { margin:8px 0 }
+.ai-answer-body code { background:var(--border); padding:2px 4px; border-radius:4px; font-size:13px; font-family:var(--mono) }
+.ai-answer-body hr { border:none; border-top:1px solid var(--border); margin:12px 0 }
+.ai-answer-body.loading { color:var(--text-muted); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.ai-answer-body.loading::after {
+  content:''; display:inline-block; width:6px; height:6px;
+  background:var(--accent); border-radius:50%; margin-left:4px;
+  animation:pulse 1s infinite; vertical-align:middle;
+}
+.ai-provider-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:16px; padding-top:12px; border-top:1px solid var(--border) }
+.ai-provider-label { font-size:13px; color:var(--text-muted) }
+.ai-provider-label strong { color:var(--accent); font-weight:600 }
+.ai-latency { font-weight:400; font-size:11px; color:var(--text-muted) }
+.ai-retry-group { display:flex; gap:8px }
+.ai-retry-btn { padding:4px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text-secondary); font-size:12px; cursor:pointer; transition:background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s; font-family:inherit }
+.ai-retry-btn:hover { border-color:var(--accent); color:var(--accent) }
+
+/* === Results === */
+.results-wrap.hidden { display:none; }
+
+/* Result group */
+.result-group { margin-bottom:16px; }
+.result-group-header {
+  font-size:11px; font-weight:600; color:var(--text-muted);
+  text-transform:uppercase; letter-spacing:0.5px;
+  padding:0 4px 8px; border-bottom:1px solid var(--border); margin-bottom:8px;
+  display:flex; align-items:center; gap:8px;
+}
+.result-group-count { font-size:10px; color:var(--text-muted); background:var(--border); padding:2px 8px; border-radius:4px; }
+
+.results-list { display:flex; flex-direction:column; gap:8px; }
+.caption-hits-header { margin-top:16px; }
+/* A caption card is itself the link (to the row in Listen), so unlike a file
+   row it keeps .result-card's pointer and hover. */
+a.caption-hit { display:flex; align-items:center; gap:12px; color:inherit; text-decoration:none; }
+
+.result-card {
+  background:var(--bg-card); border:1px solid var(--border);
+  border-radius:14px; padding:12px 16px; cursor:pointer;
+  transition:border-color 0.15s, background 0.15s;
+  animation:cardIn 0.3s ease both;
+}
+.result-card:nth-child(2){animation-delay:0.03s} .result-card:nth-child(3){animation-delay:0.06s}
+.result-card:nth-child(4){animation-delay:0.09s} .result-card:nth-child(5){animation-delay:0.12s}
+.result-card:hover {
+  border-color:color-mix(in srgb,var(--accent) 40%,transparent);
+  background:var(--bg-card-hover);
+}
+.result-header { display:flex; align-items:center; gap:12px; }
+.result-icon { font-size:18px; flex-shrink:0; }
+.result-meta { flex:1; min-width:0; }
+.result-name {
+  font-size:14px; font-weight:600; color:var(--text-heading);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.result-path {
+  font-size:11px; color:var(--text-muted); font-family:var(--mono);
+  margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.result-actions { display:flex; gap:4px; flex-shrink:0; }
+.ra-btn {
+  background:none; border:1px solid var(--border); border-radius:6px;
+  color:var(--text-muted); font-size:13px; padding:4px 8px; cursor:pointer;
+  transition:background 0.12s, color 0.12s, border-color 0.12s, box-shadow 0.12s, transform 0.12s, opacity 0.12s; line-height:1;
+}
+.ra-btn:hover { border-color:var(--accent); color:var(--accent); }
+.result-snippet {
+  font-size:13px; color:var(--text-secondary); margin-top:8px;
+  line-height:1.5; max-height:54px; overflow:hidden;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+}
+.result-snippet mark {
+  background:color-mix(in srgb,var(--accent) 25%,transparent);
+  color:var(--text-heading); border-radius:4px; padding:0 2px;
+}
+
+/* === Loading skeleton === */
+.skeleton { background:linear-gradient(90deg,var(--border) 25%,var(--bg-card) 50%,var(--border) 75%); background-size:200% 100%; animation:shimmer 1.5s infinite; border-radius:8px; }
+.recent-card.skeleton { height:72px; }
+.folder-card.skeleton { height:52px; }
+
+/* === Responsive === */
+@media(max-width:600px) {
+  .search-hero h1 { font-size:28px; }
+  .stats-row { grid-template-columns:repeat(2,1fr); }
+  .recent-grid { grid-template-columns:1fr; }
+  .folder-grid { grid-template-columns:repeat(2,1fr); }
+  .controls-bar { gap:8px; }
+}
+@media(max-width:400px) {
+  .folder-grid { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<script src="/static/realtime.js"></script>
+<script src="/static/eos.js"></script>
+<script src="/static/eos-components.js"></script>
+<script src="/search/pages/search-results.js"></script>
+<script>EOS.nav('search');</script>
+<script>
+if(window.EOS&&EOS.registerActions){EOS.registerActions({vault_search:function(q){var i=document.getElementById("query");if(i){i.value=q;doSearch()}},set_mode:function(m){setMode(m)},open_result:function(p){if(p&&window.EOS.viewNote)EOS.viewNote(p)}},[{name:"vault_search",description:"Search the vault",params:["query"]},{name:"set_mode",description:"Mode: search or ask",params:["mode"]},{name:"open_result",description:"Open a vault note by path",params:["path"]}],{description:"Vault search — keyword search and AI RAG answers from notes.",quickActions:[{label:"Ask vault",msg:"Answer a question from my notes."},{label:"Recent notes",msg:"What did I write recently?"}]});}
+</script>
+
+<div class="page">
+
+  <!-- Hero -->
+  <div class="search-hero" id="hero" style="position:relative">
+    <h1>Search</h1>
+    <div class="tagline">Search your vault, browse notes, or ask AI</div>
+    <button class="btn-settings" onclick="openAppSettings()" title="Settings"
+            style="position:absolute;top:0;right:0">&#9881; Settings</button>
+  </div>
+
+  <!-- Search Bar -->
+  <div class="search-bar-wrap eos-search" id="search-wrap">
+    <span class="eos-search-icon large" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span>
+    <input class="eos-search-input large" type="text" id="query"
+           placeholder="Search notes and file names..." autocomplete="off">
+    <button class="eos-search-clear" id="clear-btn" onclick="clearSearch()" aria-label="Clear search">&times;</button>
+    <span class="eos-search-kbd">Ctrl+K</span>
+    <div class="search-history" id="history-dropdown"></div>
+  </div>
+
+  <div class="controls-bar" id="controls">
+    <div class="mode-toggle">
+      <button class="mode-btn active" data-mode="search" onclick="setMode('search')">Search</button>
+      <button class="mode-btn" data-mode="ask" onclick="setMode('ask')">AI Ask</button>
+    </div>
+    <!-- On its own, after the mode toggle: a long status can no longer push a filter out of view. -->
+    <div class="search-status" id="status" role="status"></div>
+  </div>
+
+  <!-- Filters: three independent questions (where, what kind, how recent) and
+       an order. Each row is a shared filter bar; "Everywhere" searches note
+       text AND file names in every file root. -->
+  <div class="filters" id="filters">
+    <div class="filter-row"><span class="filter-label">Where</span><div class="eos-filter-bar" id="f-where"></div></div>
+    <div class="filter-row"><span class="filter-label">Type</span><div class="eos-filter-bar" id="f-kind"></div></div>
+    <div class="filter-row"><span class="filter-label">When</span><div class="eos-filter-bar" id="f-when"></div>
+      <label class="filter-sort">Sort
+        <select id="f-sort" onchange="setSort(this.value)">
+          <option value="">Best match</option>
+          <option value="modified">Newest</option>
+          <option value="size">Largest</option>
+          <option value="name">Name</option>
+        </select>
+      </label>
+    </div>
+    <div class="filter-note" id="filter-note" hidden></div>
+  </div>
+
+  <!-- AI Answer -->
+  <div class="ai-answer" id="ai-answer">
+    <div class="ai-answer-header">&#10024; AI Answer</div>
+    <div class="ai-answer-body" id="ai-body"></div>
+  </div>
+
+  <!-- Results (hidden until searching): one list, one kind of card. -->
+  <div class="results-wrap hidden" id="results-wrap">
+    <div id="results"></div>
+    <!-- What was said in saved videos: Video Digest's timed captions. -->
+    <div id="caption-results"></div>
+  </div>
+
+  <!-- Landing Dashboard -->
+  <div class="landing" id="landing">
+
+    <!-- Stats Row -->
+    <div class="stats-row" id="stats-row"></div>
+
+    <!-- Recent Files -->
+    <div class="section-header">
+      <span class="section-title">Recently Modified</span>
+    </div>
+    <div class="recent-grid" id="recent-grid">
+      <div class="recent-card skeleton"></div>
+      <div class="recent-card skeleton"></div>
+      <div class="recent-card skeleton"></div>
+      <div class="recent-card skeleton"></div>
+    </div>
+
+    <!-- Recently modified files, every file root (shown when the file index answers) -->
+    <div class="section-header" id="rf-header" style="display:none">
+      <span class="section-title">Recently Modified Files</span>
+      <span class="section-note">Notes, PDFs and office documents only. Images and other files are found by name, or under Type.</span>
+    </div>
+    <div class="results-list" id="recent-files"></div>
+
+    <div class="section-header" id="rs-header" style="display:none">
+      <span class="section-title">Recent Searches</span>
+    </div>
+    <div class="recent-searches" id="recent-searches"></div>
+
+    <!-- Browse Folders -->
+    <div class="section-header">
+      <span class="section-title">Browse Vault</span>
+    </div>
+    <div class="folder-grid" id="folder-grid">
+      <div class="folder-card skeleton"></div>
+      <div class="folder-card skeleton"></div>
+      <div class="folder-card skeleton"></div>
+    </div>
+
+    <!-- Tags -->
+    <div class="section-header" id="tags-header" style="display:none">
+      <span class="section-title">Popular Tags</span>
+    </div>
+    <div class="tag-cloud" id="tag-cloud"></div>
+
+    <div style="height:24px"></div>
+  </div>
+
+</div>
+
+<script>
+/* ── State ── */
+var mode = 'search';
+var searchRun = 0;
+var searchTimer = null;
+var HISTORY_KEY = 'eos-search-history';
+var MAX_HISTORY = 15;
+var isSearching = false;
+var useSemantic = false; /* true only on Enter */
+
+/* ── Helpers (esc, EOS.fileName from eos.js) ── */
+/* A value written into a hand-built onclick goes through EOS_UI.jsArg — a
+   history entry, a file, folder or tag name is text, never code. */
+
+function fileIcon(path){
+  if(path.endsWith('.md'))return'\ud83d\udcc4';
+  if(path.endsWith('.json'))return'\ud83d\udcca';
+  if(path.endsWith('.py')||path.endsWith('.js'))return'\ud83d\udcbb';
+  return'\ud83d\udcc1';
+}
+function folderIcon(name){
+  var m={'00_Inbox':'\ud83d\udce5','10_Projects':'\ud83d\ude80','20_Areas':'\ud83d\udccc',
+         '30_Resources':'\ud83d\udcda','40_Archive':'\ud83d\udce6','50_Journal':'\ud83d\udcd3','99_Attachments':'\ud83d\udcce'};
+  return m[name]||'\ud83d\udcc1';
+}
+
+function renderMarkdown(text){return EOS_UI.renderMarkdown(text)}
+
+/* ── UI State transitions ── */
+function enterSearchMode(){
+  if(isSearching)return;
+  isSearching=true;
+  document.getElementById('hero').classList.add('compact');
+  document.getElementById('controls').style.display='';
+  document.getElementById('landing').classList.add('hidden');
+  document.getElementById('results-wrap').classList.remove('hidden');
+}
+function exitSearchMode(){
+  isSearching=false;
+  document.getElementById('hero').classList.remove('compact');
+  document.getElementById('landing').classList.remove('hidden');
+  document.getElementById('results-wrap').classList.add('hidden');
+  document.getElementById('ai-answer').classList.remove('show');
+  document.getElementById('results').innerHTML='';
+  document.getElementById('status').innerHTML='';
+  document.getElementById('filter-note').hidden=true;
+  lane={names:null,text:null};ROWS.r=[];
+  /* Words cleared while a caption search waited: it must not run, or land. */
+  stopCaptions();captions=null;renderCaptions();
+}
+
+/* ── History ── */
+function getHistory(){try{return JSON.parse(localStorage.getItem(HISTORY_KEY))||[]}catch(e){return[]}}
+function saveHistory(q){
+  var h=getHistory().filter(function(x){return x!==q});
+  h.unshift(q);if(h.length>MAX_HISTORY)h=h.slice(0,MAX_HISTORY);
+  localStorage.setItem(HISTORY_KEY,JSON.stringify(h));
+}
+function removeHistory(q){
+  var h=getHistory().filter(function(x){return x!==q});
+  localStorage.setItem(HISTORY_KEY,JSON.stringify(h));
+  showHistory();
+}
+function showHistory(){
+  var input=document.getElementById('query');
+  var dd=document.getElementById('history-dropdown');
+  var hist=getHistory();
+  var val=input.value.trim().toLowerCase();
+  if(!hist.length){dd.classList.remove('show');return}
+  var filtered=val?hist.filter(function(h){return h.toLowerCase().includes(val)}):hist;
+  if(!filtered.length){dd.classList.remove('show');return}
+  dd.innerHTML='<div class="sh-header">Recent</div>'+filtered.slice(0,8).map(function(h){
+    return'<div class="sh-item" onclick="quickSearch('+EOS_UI.jsArg(h)+')">'
+      +'<span class="sh-icon">\ud83d\udd52</span>'
+      +'<span class="sh-text">'+esc(h)+'</span>'
+      +'<span class="sh-remove" onclick="event.stopPropagation();removeHistory('+EOS_UI.jsArg(h)+')">&times;</span>'
+      +'</div>';
+  }).join('');
+  dd.classList.add('show');
+}
+function hideHistory(){setTimeout(function(){document.getElementById('history-dropdown').classList.remove('show')},150)}
+
+/* ── Mode ── */
+function setMode(m){
+  searchRun++;
+  mode=m;
+  document.querySelectorAll('.mode-btn').forEach(function(b){b.classList.toggle('active',b.dataset.mode===m)});
+  /* The filters narrow a search. AI Ask reads the vault its own way, so they are put away there. */
+  document.getElementById('filters').hidden=m!=='search';
+  document.getElementById('ai-answer').classList.remove('show');
+  document.getElementById('results').innerHTML='';
+  document.getElementById('status').textContent='';
+  doSearch();
+}
+
+/* ── Filters: three independent questions, not one row of exclusive scopes ── */
+var F={where:'all',kind:'all',when:'all',sort:''};
+var filesActive=false;       /* the file-name index answers on this server, for this user */
+var filesKnown=false;        /* ...and whether the server has said so yet */
+var galleryInstalled=false;
+var pdfReaderInstalled=false;
+var videoDigestInstalled=false;
+var bars={};
+var WHERE_FOLDERS=[
+  {key:'10_Projects',label:'Projects'},{key:'20_Areas',label:'Areas'},
+  {key:'30_Resources',label:'Resources'},{key:'50_Journal',label:'Journal'}];
+var KINDS=[
+  {key:'notes',label:'Notes'},{key:'pdf',label:'PDF'},{key:'documents',label:'Documents'},
+  {key:'sheets',label:'Sheets'},{key:'slides',label:'Slides'},{key:'images',label:'Images'}];
+var WHENS=[{key:'today',label:'Today'},{key:'week',label:'This week'},{key:'month',label:'This month'}];
+function whereOptions(){
+  var o=WHERE_FOLDERS.slice();
+  /* A folder picked from the landing page that has no pill of its own still shows as the choice. */
+  if(F.where!=='all'&&F.where!=='outside'&&F.where!=='gallery'
+     &&!o.some(function(c){return c.key===F.where}))o.push({key:F.where,label:F.where});
+  if(filesActive)o.push({key:'outside',label:'Outside vault'});
+  if(galleryInstalled)o.push({key:'gallery',label:'Gallery'});
+  return o;
+}
+function mountFilters(){
+  bars.where=EOS_UI.filterBar('f-where',whereOptions(),function(k){setFilter('where',k)},
+    {allLabel:'Everywhere',label:'Where to search',initial:F.where});
+  bars.kind=EOS_UI.filterBar('f-kind',KINDS,function(k){setFilter('kind',k)},
+    {allLabel:'Any',label:'Type of file',initial:F.kind});
+  bars.when=EOS_UI.filterBar('f-when',WHENS,function(k){setFilter('when',k)},
+    {allLabel:'Any time',label:'When it was modified',initial:F.when});
+}
+function refreshWhere(){
+  if(!bars.where)return;
+  bars.where.update(whereOptions());
+  bars.where.setActive(F.where);
+}
+function setFilter(name,value){F[name]=value;doSearch()}
+function setSort(value){F.sort=value;doSearch()}
+function currentQuestion(){
+  return Object.assign({q:document.getElementById('query').value.trim()},F);
+}
+
+/* ── One result list, one card ── */
+var PAGE=50;                 /* rows asked of the file-name lane */
+var TEXT_TOP=20;             /* notes asked of the text lane */
+var ROWS={r:[],l:[]};        /* r = the result list, l = the landing page's recent files */
+var lane={names:null,text:null};   /* per lane: null (not asked) | {pending} | {rows} | {error} */
+var laneQuery='';
+var FMT={
+  date:function(seconds){return new Date(seconds*1000).toLocaleDateString()},
+  bytes:function(n){return EOS_UI.fmtBytes(n)}
+};
+
+function rowIcon(r){return r.is_dir===true?'📁':fileIcon(r.name||'')}
+
+/* Handlers take a list name and a row number, never a file name, so nothing a
+   file is called is ever written into an attribute as code. */
+function resultCardHtml(r,list,i){
+  var nm=EOS_UI.escAttr(r.name);
+  var meta=SearchResults.metaParts(r,FMT);
+  var acts='';
+  /* aria-label carries the file name: fifty buttons all called "View" tell a screen reader nothing. */
+  if(r.view)acts+='<button type="button" class="eos-btn eos-btn-sm eos-btn-primary" title="Show this file here" aria-label="View '+nm+'" onclick="viewRow(\''+list+'\','+i+')">View</button>';
+  if(r.openable&&filesActive)acts+='<button type="button" class="eos-btn eos-btn-sm" title="Open with this computer’s program for this file type" aria-label="Open '+nm+' in system app" onclick="openRow(\''+list+'\','+i+')">Open in system app</button>';
+  if(r.href)acts+='<a class="eos-btn eos-btn-sm" href="'+EOS_UI.escAttr(r.href)+'" aria-label="Open '+nm+' in Gallery">Open in Gallery</a>';
+  var snippet=r.snippet?'<span class="result-snippet">'+SearchResults.highlight(r.snippet,laneQuery,esc)+'</span>':'';
+  return '<div class="result-card file-hit">'
+    +'<span class="result-icon" aria-hidden="true">'+rowIcon(r)+'</span>'
+    +'<div class="file-hit-info"><span class="result-name">'+esc(r.name)+'</span>'
+    +'<span class="result-path">'+esc(SearchResults.place(r))+'</span>'
+    +(meta.length?'<span class="result-path">'+esc(meta.join(' · '))+'</span>':'')
+    +snippet+'</div>'
+    +(acts?'<div class="file-hit-actions">'+acts+'</div>':'')+'</div>';
+}
+
+function renderResults(){
+  var statusEl=document.getElementById('status');
+  var resultsEl=document.getElementById('results');
+  var noteEl=document.getElementById('filter-note');
+  var pending={names:!!(lane.names&&lane.names.pending),text:!!(lane.text&&lane.text.pending)};
+  var nameRows=(lane.names&&lane.names.rows)||[];
+  var textRows=(lane.text&&lane.text.rows)||[];
+  ROWS.r=SearchResults.merge(nameRows,textRows,F.sort);
+  /* A full page from the file-name lane may have more behind it. */
+  statusEl.textContent=SearchResults.status(ROWS.r.length,pending,
+    nameRows.length>=PAGE||textRows.length>=TEXT_TOP);
+
+  var errors=[];
+  if(lane.names&&lane.names.error)errors.push('File names: '+lane.names.error);
+  if(lane.text&&lane.text.error)errors.push('Note text: '+lane.text.error);
+  var notes=errors.slice();
+  if(captions&&captions.error)notes.push('Video captions: '+captions.error);
+  if(!filesActive){if(filesKnown)notes.push('File names are not searched on this server — note text only.')}
+  else if(!lane.text&&laneQuery)notes.push('Note text is searched in the vault’s notes only; these filters leave file names.');
+  noteEl.textContent=notes.join('  ·  ');
+  noteEl.hidden=!notes.length;
+
+  if(ROWS.r.length){
+    resultsEl.innerHTML='<div class="results-list">'
+      +ROWS.r.map(function(r,i){return resultCardHtml(r,'r',i)}).join('')+'</div>';
+    return;
+  }
+  if(pending.names||pending.text){resultsEl.innerHTML='';return}
+  if(!lane.names&&!lane.text){
+    /* Neither lane could be asked (a filter alone, and no file-name index):
+       nothing was searched, which is not the same as nothing found. */
+    statusEl.textContent='';
+    resultsEl.innerHTML=EOS_UI.emptyState({message:'Type some words to search note text.'});
+    return;
+  }
+  var answered=(lane.names&&lane.names.rows)||(lane.text&&lane.text.rows);
+  var said=captions&&captions.rows&&captions.rows.length;
+  /* Nothing found is not the same as nothing answered: say which. */
+  resultsEl.innerHTML=errors.length&&!answered
+    ?EOS_UI.errorState({message:errors.join(' · ')})
+    :EOS_UI.emptyState({message:said?'No notes or files match. It was said in a saved video, below.'
+      :'Nothing matches. Try other words, or loosen a filter.'});
+}
+
+/* ── The caption lane: what was said in saved videos ── */
+var CAPTION_SHOW=5;
+/* Video Digest reads every saved transcript per question, so the lane waits
+   for typing to settle longer than the note lanes do: that wait is what saves
+   the work. A newer question also cancels the older request in the browser,
+   so its reply is never drawn (the server still finishes that read). */
+var CAPTION_DELAY=700;
+var captions=null;           /* null (not asked) | {q, pending} | {q, rows, total} | {q, error} */
+var captionTimer=null, captionAbort=null;
+function stopCaptions(){
+  clearTimeout(captionTimer);captionTimer=null;
+  if(captionAbort){captionAbort.abort();captionAbort=null}
+}
+function searchCaptions(f){
+  var wanted=mode!=='ask'&&SearchResults.captionLane(f,videoDigestInstalled);
+  /* The same words already shown or on their way (a page re-asks when the
+     file index or the app list answers): keep them, do not read every
+     transcript again. A failure is asked again. */
+  if(wanted&&captions&&captions.q===f.q&&!captions.error)return;
+  stopCaptions();
+  if(!wanted){captions=null;renderCaptions();return}
+  /* While new words are on their way the section keeps what it shows, as the
+     note lanes keep their rows, rather than blinking empty at every pause. */
+  captions={q:f.q,pending:true};
+  captionTimer=setTimeout(function(){
+    var ctl=captionAbort=new AbortController();
+    EOS.apiSafe('/video-digest/api/transcript-search?q='+encodeURIComponent(f.q),{signal:ctl.signal}).then(function(d){
+      if(ctl.signal.aborted)return;
+      captionAbort=null;
+      var noted=document.getElementById('filter-note').textContent.indexOf('Video captions')>=0;
+      captions=d.error?{q:f.q,error:d.error}:Object.assign({q:f.q},SearchResults.captionRows(d,CAPTION_SHOW));
+      renderCaptions();
+      /* The result rows do not depend on captions; only the notes and the empty
+         message do. Redrawing rows that are showing would drop keyboard focus. */
+      if(d.error||noted||!ROWS.r.length)renderResults();
+    });
+  },CAPTION_DELAY);
+}
+function renderCaptions(){
+  document.getElementById('caption-results').innerHTML=SearchResults.captionSection(captions,esc,EOS_UI.escAttr);
+}
+
+/* ── Showing a row inside EmptyOS, or handing it to the system ── */
+var previewRun=0;           /* a slow fetch must not land in a later preview */
+var previewBlobUrl=null;    /* the one live blob URL; released when the next preview loads */
+function viewRow(list,i){
+  var r=(ROWS[list]||[])[i];
+  if(!r||!r.view)return;
+  if(r.view==='note'){EOS.viewNote(r.vault_path);return}
+  var run=++previewRun;
+  /* One holder for every kind. The file is fetched by this page (the route
+     serves it to nothing else) and then placed: text as text, a PDF or an
+     image from a blob URL that names bytes already in this tab. */
+  var body='<div id="file-preview"><pre class="file-preview-text" id="file-preview-text">Loading…</pre></div>';
+  var actions=[];
+  if(r.view==='pdf'&&r.vault_path&&pdfReaderInstalled)actions.push({label:'Read and annotate',
+    onClick:function(){location.href='/pdf-reader/?path='+encodeURIComponent(r.vault_path)}});
+  /* The action acts on THIS row (held by the closure), not on whatever sits at
+     that position after a later search replaced the list. */
+  if(r.openable&&filesActive)actions.push({label:'Open in system app',onClick:function(){openFoundRow(r)}});
+  EOS_UI.modal({title:r.name,width:'min(1100px,96vw)',body:body,actions:actions});
+  loadPreview(r,run);
+}
+async function loadPreview(r,run){
+  var message='Could not show this file.',text=null,more=false,blob=null;
+  try{
+    var resp=await EOS.apiFetch('/search/api/files/view?path='+encodeURIComponent(r.path),
+      {headers:{'X-EOS-File-View':'1'}});
+    if(!resp.ok){try{message=(await resp.json()).error||message}catch(e){}}
+    else if(r.view==='text'){text=await resp.text();more=!!resp.headers.get('X-EOS-Truncated')}
+    else blob=await resp.blob();
+  }catch(e){}
+  var holder=document.getElementById('file-preview');
+  var el=document.getElementById('file-preview-text');
+  if(!holder||!el||run!==previewRun)return;
+  if(blob){
+    if(previewBlobUrl)URL.revokeObjectURL(previewBlobUrl);
+    previewBlobUrl=URL.createObjectURL(blob);
+    var node=document.createElement(r.view==='pdf'?'iframe':'img');
+    node.className=r.view==='pdf'?'file-preview-frame':'file-preview-img';
+    node.src=previewBlobUrl;
+    node.setAttribute(r.view==='pdf'?'title':'alt',r.name);
+    holder.replaceChildren(node);
+    return;
+  }
+  /* textContent, never innerHTML: the file's text is shown, not interpreted. */
+  el.textContent=text===null?message:text+(more?'\n\n… the preview ends here; the file is longer.':'');
+}
+function openRow(list,i){var r=(ROWS[list]||[])[i];if(r)openFoundRow(r)}
+async function openFoundRow(r){
+  var res=await EOS.apiSafe('/search/api/files/open',{method:'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({path:r.path})});
+  if(!res||res.error||res.ok===false)EOS_UI.toast((res&&res.error)||'Could not open the file',false);
+}
+
+function retryWithProvider(name){window._askProvider=name;doSearch()}
+
+/* ── Search ── */
+async function doSearch(){
+  /* This search supersedes one still waiting on the typing delay: a filter
+     click right after typing must not be asked twice. */
+  clearTimeout(searchTimer);
+  var run=++searchRun;
+  var f=currentQuestion(),q=f.q;
+  document.getElementById('clear-btn').classList.toggle('show',!!q);
+  searchCaptions(f);
+
+  if(mode==='ask'){
+    if(!q){exitSearchMode();return}
+    enterSearchMode();
+    await askAI(run,q);
+    return;
+  }
+  if(!SearchResults.isActive(f)){exitSearchMode();return}
+  enterSearchMode();
+  document.getElementById('ai-answer').classList.remove('show');
+  laneQuery=q;
+
+  if(F.where==='gallery'){await searchGallery(run,q);return}
+
+  /* Two lanes, one list. File names answer in a fraction of a second and are
+     drawn at once; note text joins when it arrives. */
+  var want=SearchResults.lanes(f,filesActive);
+  /* A lane asked again keeps the rows it last showed until the new answer
+     lands, so the list does not blink empty on every keystroke. */
+  lane={names:want.names?{pending:true,rows:(lane.names&&lane.names.rows)||null}:null,
+        text:want.text?{pending:true,rows:(lane.text&&lane.text.rows)||null}:null};
+  renderResults();
+  var qs=SearchResults.params(Object.assign({},f,{limit:PAGE}));
+  if(want.names)EOS.apiSafe('/search/api/files?'+qs).then(function(d){
+    if(run!==searchRun)return;
+    lane.names=d.error?{error:d.error}:{rows:d.results||[]};
+    renderResults();
+  });
+  /* Enter asks for the wider (slower) search once; a filter click after it does not. */
+  var semantic=useSemantic;useSemantic=false;
+  if(want.text)EOS.apiSafe('/search/api/search?'+qs+'&rows=1&top='+TEXT_TOP+(semantic?'&semantic=1':'')).then(function(d){
+    if(run!==searchRun)return;
+    lane.text=d.error?{error:d.error}:{rows:d.rows||[]};
+    if(!d.error)saveHistory(q);
+    renderResults();
+  });
+}
+
+/* Gallery is its own index (photo and video file names). Its hits are drawn
+   with the same card; the action opens the item in the Gallery app. */
+async function searchGallery(run,q){
+  var statusEl=document.getElementById('status');
+  var resultsEl=document.getElementById('results');
+  /* The Gallery is searched by file name alone: say so, since the other
+     filters stay on screen. */
+  var gNote=document.getElementById('filter-note');
+  gNote.textContent='The Gallery is searched by file name only — Type, When and Sort do not apply here.';
+  gNote.hidden=false;
+  lane={names:null,text:null};
+  if(!q){
+    ROWS.r=[];statusEl.textContent='';
+    resultsEl.innerHTML=EOS_UI.emptyState({message:'Type a file name to search the Gallery.'});
+    return;
+  }
+  statusEl.textContent='Searching Gallery file names…';
+  var media=await EOS.apiSafe('/media-gallery/api/search?q='+encodeURIComponent(q)+'&limit='+PAGE);
+  if(run!==searchRun)return;
+  if(media.error){
+    ROWS.r=[];statusEl.textContent='';
+    resultsEl.innerHTML=EOS_UI.errorState({message:'Gallery search is unavailable: '+media.error});
+    return;
+  }
+  ROWS.r=(media.items||[]).map(function(m){
+    return {path:'gallery:'+m.id,name:m.filename,vault_path:'',is_dir:false,size:null,mtime:null,
+      folder:[m.source_name,new Date(m.taken*1000).toLocaleDateString(),m.kind].filter(Boolean).join(' · '),
+      view:null,openable:false,match:'name',snippet:'',href:'/media-gallery/#'+encodeURIComponent(m.id)};
+  });
+  statusEl.textContent=SearchResults.status(ROWS.r.length,{},false);
+  resultsEl.innerHTML=ROWS.r.length
+    ?'<div class="results-list">'+ROWS.r.map(function(r,i){return resultCardHtml(r,'r',i)}).join('')+'</div>'
+    :EOS_UI.emptyState({message:'No Gallery file names match.'});
+}
+
+async function askAI(run,q){
+  var statusEl=document.getElementById('status');
+  var aiEl=document.getElementById('ai-answer');
+  aiEl.classList.add('show');
+  var body=document.getElementById('ai-body');
+  body.textContent='Thinking';
+  body.className='ai-answer-body loading';
+  statusEl.textContent='Asking AI...';
+  document.getElementById('results').innerHTML='';
+  try{
+    var provParam=window._askProvider?'&provider='+encodeURIComponent(window._askProvider):'';
+    window._askProvider='';
+    var data=await EOS.api('/search/api/ask?q='+encodeURIComponent(q)+'&top=5'+provParam);
+    if(run!==searchRun)return;
+    body.innerHTML=renderMarkdown(data.answer||'No answer found.');
+    body.className='ai-answer-body';
+
+    var provInfo='<div class="ai-provider-bar">';
+    if(data.provenance&&data.provenance.mode){
+      provInfo+=EOS_UI.provenance(data.provenance);
+    }
+    provInfo+='<span class="ai-provider-label">Answered by <strong>'+esc(data.provider||'?')+'</strong>';
+    if(data.latency_ms)provInfo+=' <span class="ai-latency">('+(data.latency_ms/1000).toFixed(1)+'s)</span>';
+    provInfo+='</span>';
+    provInfo+='<span class="ai-retry-group" id="ai-action-group">';
+    var others=(data.available_providers||[]).filter(function(p){return p.name!==data.provider});
+    others.forEach(function(p){provInfo+='<button class="ai-retry-btn" onclick="retryWithProvider(' + EOS_UI.jsArg(p.name) + ')">Try '+esc(p.name)+'</button>'});
+    provInfo+='</span>';
+    provInfo+='</div>';
+    body.innerHTML+=provInfo;
+    // Pin-to-home via the shared helper (renders only if quickref is installed).
+    if(data.answer){
+      EOS_UI.pinButton({mount:'#ai-action-group', title:q, body:data.answer,
+        source:'search-ai', tags:['ai-answer','pinned']});
+    }
+    statusEl.innerHTML='<span class="count">AI</span> answer ready';
+    saveHistory(q);
+  }catch(e){
+    if(run!==searchRun)return;
+    body.textContent='Error: '+e.message;
+    body.className='ai-answer-body';
+    statusEl.textContent='AI request failed';
+  }
+}
+
+/* ── Quick Search ── */
+function quickSearch(q){
+  document.getElementById('query').value=q;
+  document.getElementById('history-dropdown').classList.remove('show');
+  doSearch();
+}
+
+/* ── Clear ── */
+function clearSearch(){
+  searchRun++;
+  document.getElementById('query').value='';
+  document.getElementById('query').focus();
+  document.getElementById('clear-btn').classList.remove('show');
+  doSearch();
+}
+
+/* ── Landing Dashboard ── */
+async function loadLanding(){
+  try{
+    var data=await EOS.api('/search/api/vault-overview');
+
+    /* Stats */
+    EOS_UI.statCards('stats-row', [
+      {value: data.total_files || 0, label: 'Notes'},
+      {value: (data.folders || []).length, label: 'Folders'},
+      {value: (data.search_stats || {}).total || 0, label: 'Searches'},
+      {value: (data.tags || []).length, label: 'Tags'},
+    ]);
+
+    /* Recent files */
+    var rf=data.recent_files||[];
+    var rgEl=document.getElementById('recent-grid');
+    if(rf.length){
+      rgEl.innerHTML=rf.slice(0,8).map(function(f){
+        return'<div class="recent-card" onclick="quickSearch('+EOS_UI.jsArg(f.name)+')">'
+          +'<div class="recent-name">'+esc(f.name)+'</div>'
+          +'<div class="recent-folder">'+esc(f.folder)+'</div>'
+          +'<div class="recent-ago">'+esc(f.ago)+'</div>'
+          +'</div>';
+      }).join('');
+    }else{
+      rgEl.innerHTML=EOS_UI.emptyState({message:'No recent files'});
+    }
+
+    /* Folders */
+    var folders=data.folders||[];
+    var fgEl=document.getElementById('folder-grid');
+    if(folders.length){
+      fgEl.innerHTML=folders.map(function(f){
+        return'<div class="folder-card" onclick="scopeAndFocus('+EOS_UI.jsArg(f.name)+')">'
+          +'<span class="folder-icon">'+folderIcon(f.name)+'</span>'
+          +'<div class="folder-info">'
+          +'<div class="folder-name">'+esc(f.name)+'</div>'
+          +'<div class="folder-count">'+f.count+' notes</div>'
+          +'</div></div>';
+      }).join('');
+    }
+
+    /* Tags */
+    var tags=data.tags||[];
+    var tcEl=document.getElementById('tag-cloud');
+    var thEl=document.getElementById('tags-header');
+    if(tags.length){
+      thEl.style.display='';
+      tcEl.innerHTML=tags.map(function(t){
+        return'<span class="tag-chip" onclick="quickSearch('+EOS_UI.jsArg('#'+t.name)+')">'
+          +'#'+esc(t.name)+'<span class="tag-count">'+t.count+'</span></span>';
+      }).join('');
+    }
+
+    /* Recent searches */
+    var hist=getHistory();
+    var rsEl=document.getElementById('recent-searches');
+    var rsH=document.getElementById('rs-header');
+    if(hist.length){
+      rsH.style.display='';
+      rsEl.innerHTML=hist.slice(0,8).map(function(h){
+        return'<span class="rs-chip" onclick="quickSearch('+EOS_UI.jsArg(h)+')">'
+          +'<span class="rs-icon">\ud83d\udd0d</span>'+esc(h)+'</span>';
+      }).join('');
+    }
+
+  }catch(e){
+    /* Silently degrade — show empty state */
+    document.getElementById('recent-grid').innerHTML=EOS_UI.errorState({message: 'Could not load vault data'});
+    document.getElementById('folder-grid').innerHTML='';
+  }
+}
+
+function scopeAndFocus(folderName){
+  /* A folder card is the Where filter, chosen from the landing page. */
+  F.where=folderName;
+  refreshWhere();
+  document.getElementById('query').focus();
+  doSearch();
+}
+
+/* ── Event Listeners ── */
+var queryInput=document.getElementById('query');
+
+queryInput.addEventListener('input',function(){
+  clearTimeout(searchTimer);
+  var val=queryInput.value.trim();
+  document.getElementById('clear-btn').classList.toggle('show',!!val);
+  /* No words and no filter: nothing is being asked. A filter alone is still a question. */
+  if(mode==='ask'?!val:!SearchResults.isActive(currentQuestion())){searchRun++;exitSearchMode();return}
+  useSemantic=false; /* debounce = fast grep only */
+  searchTimer=setTimeout(doSearch,300);
+  document.getElementById('history-dropdown').classList.remove('show');
+});
+
+queryInput.addEventListener('keydown',function(e){
+  if(e.key==='Enter'){
+    clearTimeout(searchTimer);
+    document.getElementById('history-dropdown').classList.remove('show');
+    useSemantic=true; /* Enter = full semantic search */
+    doSearch();
+  }
+  if(e.key==='Escape'){
+    document.getElementById('history-dropdown').classList.remove('show');
+    /* A filter alone is a view (a listing) — Escape then only leaves the input. */
+    if(!queryInput.value){if(mode==='ask'||!SearchResults.isActive(currentQuestion()))exitSearchMode();queryInput.blur()}
+  }
+});
+
+queryInput.addEventListener('focus',function(){
+  if(!queryInput.value)showHistory();
+});
+queryInput.addEventListener('blur',hideHistory);
+
+document.addEventListener('click',function(e){
+  if(!document.getElementById('search-wrap').contains(e.target)){
+    document.getElementById('history-dropdown').classList.remove('show');
+  }
+});
+
+mountFilters();
+
+/* URL query param support */
+(function(){
+  var params=new URLSearchParams(location.search);
+  var q=params.get('q');
+  if(q){document.getElementById('query').value=q;doSearch()}
+})();
+
+/* Keyboard shortcut */
+if(EOS.keys){
+  EOS.keys.register('a','Toggle AI Ask mode',function(){
+    var toggle=document.querySelector('.mode-btn:not(.active)');
+    if(toggle)toggle.click();
+  });
+}
+
+/* App Settings slide-out (shared helper) */
+var _appSettings = EOS_UI.settingsPanel({
+    id: 'app-settings-panel',
+    title: 'Search Settings',
+    fields: [
+        {key: 'search.ai_timeout', label: 'AI Answer Timeout (seconds)', type: 'number', default: 30, min: 1,
+         hint: 'Max wait for an AI-ask response before falling back.'},
+        {key: 'search.ai_providers', label: 'AI Provider Order', type: 'text', default: 'ollama,claude-cli,openai',
+         hint: 'Comma-separated provider IDs, first available wins.'},
+        {key: 'search.semantic', label: 'Semantic Search (LLM keyword expansion)', type: 'boolean', default: true,
+         hint: 'Expands queries with LLM-suggested synonyms.'},
+    ],
+});
+function openAppSettings() { _appSettings.open(); }
+
+/* Recently modified files, from every file root (the landing page's own list).
+   Written files only: a batch of generated images would otherwise fill all six
+   places (measured 2026-11-14: 40 of the newest 50 files were PNGs from one
+   media folder). Images are still found by name and under Type: Images. */
+var RECENT_KINDS='notes,pdf,documents,sheets,slides';
+async function loadRecentFiles(){
+  var head=document.getElementById('rf-header'),box=document.getElementById('recent-files');
+  if(!filesActive){head.style.display='none';box.innerHTML='';return}
+  var d=await EOS.apiSafe('/search/api/files?q=&sort=modified&limit=6&kind='+RECENT_KINDS);
+  ROWS.l=(d&&!d.error&&d.results)||[];
+  head.style.display=ROWS.l.length?'':'none';
+  box.innerHTML=ROWS.l.map(function(r,i){return resultCardHtml(r,'l',i)}).join('');
+}
+
+/* Init */
+fetch('/api/apps').then(function(r){return r.json()}).then(function(apps){
+  galleryInstalled=(apps||[]).some(function(a){return a.id==='media-gallery'});
+  pdfReaderInstalled=(apps||[]).some(function(a){return a.id==='pdf-reader'});
+  videoDigestInstalled=(apps||[]).some(function(a){return a.id==='video-digest'});
+  refreshWhere();
+  /* A search already on screen (a ?q= link) was asked before this answer:
+     ask for its captions now. Only the caption lane needs asking. */
+  if(videoDigestInstalled&&isSearching&&mode==='search')searchCaptions(currentQuestion());
+}).catch(function(){});
+/* File names are searched only where the file index is registered (and the
+   browser user is the machine's operator — the route refuses otherwise). */
+EOS.apiSafe('/search/api/files/status').then(function(s){
+  filesActive=!!(s&&s.active);filesKnown=true;
+  refreshWhere();
+  loadRecentFiles();
+  /* A search already on screen was asked before this answer: ask again, now with file names. */
+  if(filesActive&&isSearching&&mode==='search')doSearch();
+});
+loadLanding();
+</script>
+</body>
+</html>

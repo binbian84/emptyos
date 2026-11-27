@@ -1,0 +1,142 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "emptyos"
+# Keep in step with release.toml [release].version — that is the single source of
+# truth (package-release.py stamps it into every artifact's MANIFEST.json, and the
+# product's About panel reads it back). Pinned by tests/test_unit_package_release.py.
+version = "0.8.1"
+description = "A mind companion. Think and create with you, not for you. A personal AI-powered operating system — empty by default, infinite by design."
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+classifiers = [
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    # uvicorn serves WebSockets only when a WS library is importable; without
+    # one it answers /ws as plain HTTP and every realtime connection fails.
+    # Bare `uvicorn` does not bring one (its [standard] extra does).
+    "websockets>=13",
+    "python-multipart>=0.0.9",
+    "edge-tts>=6.1",
+    "typer>=0.12",
+    "rich>=13",
+    "watchfiles>=0.21",
+    "aiohttp>=3.9",
+    "apscheduler>=3.10",
+    "pyzmq>=26",
+    "anthropic>=0.40",
+    "markdown>=3.4",
+    "nh3>=0.3.7,<0.4",  # sanitize Vault Markdown before native Android WebView rendering
+    "python-docx>=1.1",
+    "pypdf>=4.0",
+    "ddgs>=8.0",
+    "pyyaml>=6",
+    "prompt_toolkit>=3.0",
+    "psutil>=5.9",
+    "defusedxml>=0.7",
+    # The legacy-doc read plugin (DOC/RTF/WPS/PPT/ODF). A zero-dependency abi3
+    # wheel; without it the plugin reports unavailable, so every Docker and
+    # fresh install had legacy-document reading silently off. Pre-1.0: the
+    # plugin calls `to_markdown` and catches `NeedsOcrError`, so cap the minor.
+    "firecrawl-anydoc>=0.2.4,<0.3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio", "pytest-playwright", "ruff", "httpx>=0.27", "openai>=1.50", "duckdb>=1.1"]
+chatbot = ["httpx>=0.27", "openai>=1.50"]
+semantic = ["faiss-cpu", "numpy"]
+camera = ["opencv-python>=4.8"]
+fem = ["gmsh>=4.11", "scipy>=1.10", "numpy>=1.24"]
+dxf = ["ezdxf>=1.3"]
+earthing-site = ["numpy>=1.24", "scipy>=1.10", "shapely>=2.0", "ezdxf>=1.3"]   # whole-site earthing model (engines/earthing/sitemodel)
+soil = ["numpy>=1.24", "scipy>=1.10", "openpyxl>=3.1"]   # resistivity inversion + XLSX field-workbook import
+geo = ["pyproj>=3.6"]   # reproject a known-EPSG CAD survey grid → WGS84 (geo-cad import-cad / cad geo-anchor)
+cables = ["openpyxl>=3.1"]
+tiers = ["tomlkit>=0.13"]   # round-trip release.toml edits preserving comments (apps/extension/dev/tiers)
+# Every Pillow floor is 13.0.0: its release (2026-10-16) fixes two critical bugs (native
+# storage; FPX JPEG) and high-severity TIFF/JPEG 2000 ones. GHSA-78g4-xqwv-q3g8 lists
+# 11.1.0-12.3.0 as affected. tests/test_unit_pillow_floor.py keeps every line above it.
+desktop = ["pystray>=0.19", "Pillow>=13"]   # system-tray icon for the desktop daily driver
+gallery = ["Pillow>=13", "pillow-heif>=1.0"]  # local HEIC previews for the private Gallery
+scene = ["numpy>=1.24", "scipy>=1.10", "Pillow>=13"]   # code-drawn dialogue scenes (engines/scene_stage)
+desktop-automation = [
+    "pyautogui>=0.9.54",
+    "pywinauto>=0.6.9",
+    "pywin32>=306",
+    "psutil>=5.9",
+    "pynput>=1.7.7",
+    "keyboard>=0.13.5",
+] # deterministic Windows input, target checks, point picking, and global stop
+devices = ["qrcode>=7.4", "Pillow>=13"]     # e-ink panel rasterizer + scan-to-act QR (paper dashboard)
+data = ["duckdb>=1.1"]                      # ephemeral in-memory SQL over rows/CSV + read-only sqlite ATTACH (sdk/tabular.py)
+codex-archives = ["zstandard>=0.22"]        # billing reads Codex's archived rollouts (.jsonl.zst) — usage_ingest.py
+english = ["wordfreq>=3.1"]                 # the reading layer's difficulty bar — frequency, not model opinion (dictionary/word_bar.py)
+pdf = ["pypdfium2>=4.30", "Pillow>=13"]     # markitup PDF + image review — BSD-3/Apache-2.0; never PyMuPDF (AGPL), chosen for commercial use 2026-10-03
+power = ["pandapower>=2.14,<4"]             # optional Power Study parity wrapper (load-flow + IEC 60909 short-circuit)
+
+[project.scripts]
+eos = "emptyos.cli.main:app"
+eos-sandbox = "emptyos.cli.sandbox_entry:main"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["data", "apps/personal", "engines/personal"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "ASYNC",    # async-specific lints
+]
+ignore = [
+    "E501",      # line length — formatter handles wrapping
+    "ASYNC240",  # Path methods in async — local FS, sub-ms stalls; rewrite cost > benefit
+    "ASYNC109",  # `timeout=` kwarg on async def — usually passed through to httpx/aiohttp
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# Framework idioms that look like B008 (call-in-default) but are required
+# by the framework's dependency-injection / arg-parsing model.
+extend-immutable-calls = [
+    "typer.Argument",
+    "typer.Option",
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Body",
+    "fastapi.Path",
+    "fastapi.Header",
+]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "smoke: tier 1 — page load smoke tests",
+    "unit: tier 0 — pure-function tests, no daemon required",
+    "api: tier 2 — API endpoint health tests",
+    "interactive: tier 3 — UI interaction & CRUD tests",
+    "crossapp: tier 4 — cross-app event chain tests",
+    "comprehensive: app-specific 10+ use case tests (system + personal)",
+    "llm: layer 3 — live LLM smoke tests (slow, requires running LLM provider)",
+    "slow: long-running tests (release checks, full test suite)",
+    "dogfood: day-in-the-life narrative — uses EmptyOS like a real user",
+    "skill_eval: layer 5 — prompt regression evals (requires EOS_SKILL_EVAL=1 + OPENAI_API_KEY, costs $)",
+    "validation: cross-check against an independent third-party implementation (optional heavy dep)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]

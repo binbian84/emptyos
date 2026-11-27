@@ -1,0 +1,65 @@
+# Model-fit rules: which Claude tier a prompt's task wants.
+#
+# Read by scripts/model_fit_hook.py on every UserPromptSubmit. The hook compares
+# the wanted tier with the session's current model and, on a clear mismatch,
+# prints a one-line `/model ...` hint. It never switches the model itself.
+#
+# Matching: every rule is tried and the strongest tier that matches wins, so a
+# prompt that is both "deep" and "routine" takes the stronger reading; ties go
+# to file order. Within a rule, `skills` match the slash command the prompt
+# starts with (`/eos-bug-audit args` -> "eos-bug-audit"); `phrases` are
+# case-insensitive regexes. An ASCII word boundary is added on each side whose
+# edge is a word character, so Chinese text touching an English phrase still
+# matches, and a phrase ending in a space or "§" is not blocked. No match = no
+# hint. Relayed messages (other sessions, subagents) are never classified.
+#
+# Phrases are deliberately narrow. A hint fires once per session per
+# direction, so a phrase that matches an ordinary question ("what's the root
+# cause?") spends that one hint on a weak signal. Prefer skill names.
+#
+# Tiers, weakest to strongest: haiku, sonnet, opus, fable.
+#
+# Codex: the same task tiers, rendered as a reasoning-effort hint. A "fable"
+# task wants `up_effort` or above; a "sonnet" task running two or more effort
+# levels above `down_effort` gets a hint down. The hint never names a model:
+# nothing on this machine ranks Codex models (the model cache gives role
+# words, not an order, and the app has run gpt-6-sol, which the cache does not
+# list). Codex is billed by plan, so the hint states no price.
+[codex]
+up_effort = "xhigh"
+down_effort = "medium"
+
+[[rule]]
+tier = "fable"
+reason = "a hostile review or spec-loss hunt"
+skills = ["eos-adversarial-review", "eos-agent-diff-review", "code-review", "security-review", "eos-security-review"]
+phrases = ['adversarial review', 'hostile review', 'spec(ification)? loss']
+
+[[rule]]
+tier = "fable"
+reason = "engineering correctness against a published standard"
+skills = ["eos-anchor-worked-example", "eos-citation-verify", "eos-kb-audit", "vault-source-digest"]
+phrases = ['anchor (a|the|this) worked example', 'conformance (case|anchor)', 'CDEGS', 'SESCAD', '(IEC|IEEE|AS/?NZS|CIGRE|EREC) ?[0-9][0-9.-]*[^\n]{0,20}§']
+
+[[rule]]
+tier = "fable"
+reason = "a deep audit or multi-source research"
+skills = ["eos-bug-audit", "eos-architecture-review", "eos-insights", "eos-life-insights", "eos-repo-extract", "eos-wedge-postmortem", "eos-failure-attribution", "anthropic-skills:deep-research"]
+phrases = ['deep research', 'bug audit', 'architecture review', 'third (attempt|try) at (fixing|this)', 'question the architecture']
+
+[[rule]]
+tier = "fable"
+reason = "long-horizon planning or an autonomous multi-step run"
+skills = ["eos-proven-tranche", "eos-fix-drain", "eos-usecase-audit", "life-strategic-advisor"]
+phrases = ['strategic review', '20[- ]year plan']
+
+[[rule]]
+tier = "sonnet"
+reason = "routine session housekeeping"
+skills = ["eos-session-resume", "eos-session-wrapup", "preflight", "env-check", "eos-session-board", "eos-worktree-gc", "eos-bus-sync", "eos-commit-mine"]
+phrases = ['wrap ?up (the|this) session', 'commit and push', 'session (resume|done)']
+
+[[rule]]
+tier = "sonnet"
+reason = "a small bounded edit or lookup"
+phrases = ['加待办', '记个待办', 'add a todo', 'fix (the|a|this) typo', 'rename [^\n]{1,40} to ', 'find (the|my) (note|file)']

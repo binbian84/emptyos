@@ -1,0 +1,37 @@
+[app]
+id = "pdf-reader"
+store_category = "productivity"
+name = "PDF Reader"
+version = "0.1.0"
+description = "Read any PDF in the vault full-screen, highlight and annotate it, and keep every annotation in one companion note"
+dimensions = ["intellectual"]
+user_intent = [
+    "I want to read this PDF properly",
+    "highlight this handbook and keep my notes",
+    "where are my highlights from that paper",
+    "explain this paragraph to me",
+    "读这本 PDF 并做笔记",
+]
+
+[app.entry]
+module = "app"
+class = "PdfReaderApp"
+
+[requires]
+capabilities = ["read", "write"]
+apps = []
+
+[provides.cli]
+commands = ["pdf-reader"]
+
+[provides.web]
+prefix = "/pdf-reader"
+
+[provides.events]
+emits = ["pdf-reader:annotation_added", "pdf-reader:annotation_removed", "pdf-reader:companion_created"]
+
+[provides.settings]
+schema = [
+    {key = "pdf-reader.default_color", label = "Default highlight colour", type = "select", options = ["yellow", "green", "blue", "purple", "red", "orange"], default = "yellow"},
+    {key = "pdf-reader.page_theme", label = "Page colours", type = "select", options = ["light", "sepia", "dark"], default = "light"},
+]

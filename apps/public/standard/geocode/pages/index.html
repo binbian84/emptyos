@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Geocode — EmptyOS</title>
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/eos-components.css">
+<link rel="stylesheet" href="/static/eos-map.css">
+<style>
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100dvh; padding:env(safe-area-inset-top) 16px 100px; max-width:960px; margin:0 auto }
+h1 { margin:16px 0 8px; font-size:22px }
+.sub { color:var(--text-muted); font-size:13px; margin-bottom:16px }
+.panel { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:16px }
+.panel h2 { margin:0 0 12px; font-size:12px; text-transform:uppercase; letter-spacing:0.4px; color:var(--text-muted) }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center }
+.row input { flex:1; min-width:160px; padding:12px 16px; background:var(--bg); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:14px; font-family:inherit }
+.row input:focus { border-color:var(--accent); outline:none }
+.row button { padding:12px 16px; background:var(--accent); color: var(--accent-ink); border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer }
+.row button:hover { opacity:0.9 }
+.row button:disabled { opacity:0.4; cursor:not-allowed }
+#map-wrap { height:340px; border-radius:14px; overflow:hidden; border:1px solid var(--border); margin-top:12px }
+.results { margin-top:12px; display:flex; flex-direction:column; gap:8px }
+.result { padding:12px 12px; background:var(--bg); border:1px solid var(--border); border-radius:8px; font-size:13px; cursor:pointer; transition:border-color .15s }
+.result:hover { border-color:var(--accent) }
+.result-name { font-weight:600; color:var(--text-heading) }
+.result-coords { color:var(--text-muted); font-size:12px; margin-top:2px; font-variant-numeric:tabular-nums }
+.result-coords .eos-btn { margin-left:8px; vertical-align:middle }
+.geo-actions { margin-top:8px }
+</style>
+</head>
+<body>
+<h1>Geocode</h1>
+<div class="sub">Address ↔ coordinate lookup via OpenStreetMap Nominatim. Cached &amp; rate-limited.</div>
+
+<div id="status-banner"></div>
+
+<div class="panel">
+  <h2>Forward — address → lat/lon</h2>
+  <div class="row">
+    <input id="fwd-q" placeholder="e.g. Eiffel Tower, Paris" autocomplete="off" oninput="onFwdInput()">
+    <button id="fwd-btn" onclick="doLookup()">Lookup</button>
+  </div>
+  <div id="fwd-results" class="results"></div>
+</div>
+
+<div class="panel">
+  <h2>Reverse — lat,lon → address</h2>
+  <div class="row">
+    <input id="rev-lat" placeholder="latitude (e.g. 48.8584)" inputmode="decimal">
+    <input id="rev-lon" placeholder="longitude (e.g. 2.2945)" inputmode="decimal">
+    <button id="rev-btn" onclick="doReverse()">Reverse</button>
+  </div>
+  <div class="geo-actions">
+    <button id="rev-here" class="eos-btn eos-btn-sm" onclick="useMyLocation()">&#128205; Use my location</button>
+  </div>
+  <div id="rev-results" class="results"></div>
+</div>
+
+<div class="panel">
+  <h2>Batch lookup — one address per line</h2>
+  <textarea id="batch-q" rows="4" style="width:100%;box-sizing:border-box" placeholder="Eiffel Tower, Paris&#10;Sydney Opera House&#10;..."></textarea>
+  <div class="row" style="margin-top:8px">
+    <button id="batch-btn" onclick="doBatchLookup()">Batch lookup</button>
+  </div>
+  <div id="batch-results" class="results"></div>
+</div>
+
+<div class="panel">
+  <h2>Map</h2>
+  <div id="map-wrap"></div>
+</div>
+
+<div class="panel">
+  <h2>Cache</h2>
+  <div id="cache-stats" class="eos-stat-cards"></div>
+</div>
+
+<script src="/static/eos.js"></script>
+<script src="/static/eos-components.js"></script>
+<script src="/static/eos-map.js"></script>
+<script>
+var STATE = { map:null, markers:[] };
+
+async function loadStatus() {
+  try {
+    var s = await fetch('/geocode/api/status').then(r => r.json());
+    var banner = document.getElementById('status-banner');
+    if (!s.enabled) {
+      banner.innerHTML = EOS_UI.warningBanner({ message: 'Disabled: ' + (s.reason || 'unknown') });
+      ['fwd-btn','rev-btn','rev-here','batch-btn'].forEach(id => { var b=document.getElementById(id); if (b) b.disabled=true; });
+    } else {
+      banner.innerHTML = '';
+    }
+  } catch(e) {}
+}
+
+async function loadStats() {
+  try {
+    var s = await fetch('/geocode/api/cache-stats').then(r => r.json());
+    EOS_UI.statCards('cache-stats', [
+      { label: 'Forward', value: s.forward },
+      { label: 'Reverse', value: s.reverse },
+    ]);
+  } catch(e) {}
+}
+
+function ensureMap() {
+  if (STATE.map) return STATE.map;
+  STATE.map = EOS_MAP.create(document.getElementById('map-wrap'), {
+    center:[-25,135], zoom:3, tiles:'osm'
+  });
+  return STATE.map;
+}
+
+function showOnMap(items) {
+  var m = ensureMap();
+  STATE.markers = items.map(it => ({
+    lat: parseFloat(it.lat), lon: parseFloat(it.lon),
+    label: it.display_name || it.name || ''
+  }));
+  m.setMarkers(STATE.markers, {
+    latFor: it => it.lat, lngFor: it => it.lon, popupFor: it => it.label
+  });
+  m.fitBounds();
+}
+
+// Numeric lat/lon can never contain a quote — safe to interpolate raw into
+// the onclick attribute. display_name/name is untrusted API text and MUST be
+// esc()'d before it ever reaches innerHTML (this file's own batch-lookup
+// path already does; the forward/reverse paths didn't — fixed here).
+function renderLookupItems(items) {
+  return items.map(function(it) {
+    return '<div class="result" onclick="document.getElementById(\'rev-lat\').value=\'' + it.lat + '\';document.getElementById(\'rev-lon\').value=\'' + it.lon + '\'">'
+      + '<div class="result-name">' + esc(it.display_name || it.name || '') + '</div>'
+      + '<div class="result-coords">' + (+it.lat).toFixed(5) + ', ' + (+it.lon).toFixed(5) + ' '
+      + copyBtn(isFinite(+it.lat) && isFinite(+it.lon) && it.lat != null && it.lon != null
+                ? (+it.lat).toFixed(6) + ', ' + (+it.lon).toFixed(6) : '') + '</div>'
+      + '</div>';
+  }).join('');
+}
+
+// Copy "lat, lon" — the form most tools paste. No button when there is no
+// real coordinate to copy (a missing value would otherwise copy as 0 or NaN).
+function copyBtn(text) {
+  if (!text) return '';
+  return '<button class="eos-btn eos-btn-sm" title="Copy coordinates" onclick="event.stopPropagation();EOS_UI.copy('
+    + EOS_UI.jsArg(text) + ',{toast:\'Coordinates copied\'})">Copy</button>';
+}
+
+// Reverse-geocode where the browser says we are. Nothing is sent until the
+// user allows the browser prompt; then the point goes to the geocoding
+// service (a third party unless base_url is self-hosted) and into its cache,
+// so it is rounded to 4 decimals (about 11 m) first.
+var _geoAsk = 0;
+function useMyLocation() {
+  var box = document.getElementById('rev-results');
+  if (!navigator.geolocation) { box.innerHTML = '<div class="result">This browser cannot share its location.</div>'; return; }
+  var ask = ++_geoAsk;
+  var latEl = document.getElementById('rev-lat'), lonEl = document.getElementById('rev-lon');
+  var typed = latEl.value + '|' + lonEl.value;
+  box.innerHTML = '<div class="result">Waiting for the browser location…</div>';
+  navigator.geolocation.getCurrentPosition(function(pos) {
+    // The user typed coordinates (or asked again) while the browser was
+    // deciding: keep what they did instead of overwriting it.
+    if (ask !== _geoAsk || latEl.value + '|' + lonEl.value !== typed) return;
+    latEl.value = pos.coords.latitude.toFixed(4);
+    lonEl.value = pos.coords.longitude.toFixed(4);
+    doReverse();
+  }, function(err) {
+    // Same guard as success: a late denial/timeout must not replace a result
+    // the user produced by typing in the meantime.
+    if (ask !== _geoAsk || latEl.value + '|' + lonEl.value !== typed) return;
+    box.innerHTML = '<div class="result">Location unavailable: ' + esc(err.message || 'permission denied') + '</div>';
+  }, { timeout: 10000, maximumAge: 300000 });
+}
+
+async function doLookup() {
+  var q = document.getElementById('fwd-q').value.trim();
+  if (!q) return;
+  await runLookup(q, /*fromTyping=*/false);
+}
+
+// Debounced as-you-type suggestions (geocode-no-autocomplete): Nominatim has
+// no true autocomplete endpoint, but a debounced call to the existing cached
+// /api/lookup?limit=5 gets most of the UX for free — no new backend capability.
+var _fwdDebounce = null;
+function onFwdInput() {
+  var q = document.getElementById('fwd-q').value.trim();
+  if (_fwdDebounce) clearTimeout(_fwdDebounce);
+  if (q.length < 3) { document.getElementById('fwd-results').innerHTML = ''; return; }
+  _fwdDebounce = setTimeout(function() { runLookup(q, /*fromTyping=*/true); }, 350);
+}
+
+async function runLookup(q, fromTyping) {
+  var box = document.getElementById('fwd-results');
+  if (!fromTyping) box.innerHTML = '<div class="result">Searching…</div>';
+  try {
+    var res = await fetch('/geocode/api/lookup?q=' + encodeURIComponent(q) + '&limit=5').then(r => r.json());
+    // A later keystroke may have already changed the input while this
+    // request was in flight — drop a stale response rather than overwrite
+    // what the user is now looking at.
+    if (fromTyping && document.getElementById('fwd-q').value.trim() !== q) return;
+    if (res.error) { box.innerHTML = '<div class="result">' + esc(res.error) + '</div>'; return; }
+    var items = Array.isArray(res) ? res : (res.results || []);
+    if (!items.length) { box.innerHTML = '<div class="result">No matches</div>'; return; }
+    box.innerHTML = renderLookupItems(items);
+    showOnMap(items);
+    if (!fromTyping) loadStats();
+  } catch(e) { if (!fromTyping) box.innerHTML = '<div class="result">Error: ' + esc(String(e)) + '</div>'; }
+}
+
+var _revSeq = 0;
+async function doReverse() {
+  var lat = document.getElementById('rev-lat').value.trim();
+  var lon = document.getElementById('rev-lon').value.trim();
+  if (!lat || !lon) return;
+  var seq = ++_revSeq;
+  var box = document.getElementById('rev-results');
+  box.innerHTML = '<div class="result">Looking up…</div>';
+  try {
+    var res = await fetch('/geocode/api/reverse?lat=' + encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lon)).then(r => r.json());
+    // A newer lookup started while this one was out (uncached answers are
+    // slower than cached ones): don't label its coordinates with this address.
+    if (seq !== _revSeq) return;
+    if (res.error) { box.innerHTML = '<div class="result">' + esc(res.error) + '</div>'; return; }
+    var name = res.display_name || res.name || '';
+    // The service answers {} both for "nothing here" and for a failed lookup
+    // (rate limit, network), so say both rather than asserting one.
+    if (!name) { box.innerHTML = '<div class="result">No address came back for this point — there may be none, or the lookup service did not answer.</div>'; return; }
+    box.innerHTML = '<div class="result"><div class="result-name">' + esc(name) + '</div>'
+      + '<div class="result-coords">' + (+lat).toFixed(5) + ', ' + (+lon).toFixed(5) + ' ' + copyBtn(lat + ', ' + lon) + '</div></div>';
+    showOnMap([{ lat: lat, lon: lon, display_name: name }]);
+    loadStats();
+  } catch(e) { box.innerHTML = '<div class="result">Error: ' + esc(String(e)) + '</div>'; }
+}
+
+async function doBatchLookup() {
+  var raw = document.getElementById('batch-q').value;
+  var addresses = raw.split('\n').map(function(s) { return s.trim(); }).filter(Boolean);
+  if (!addresses.length) return;
+  var box = document.getElementById('batch-results');
+  box.innerHTML = '<div class="result">Looking up ' + addresses.length + ' address(es)… (~' + addresses.length + 's, rate-limited)</div>';
+  try {
+    var res = await fetch('/geocode/api/batch-lookup', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({addresses: addresses, limit: 1}),
+    }).then(function(r) { return r.json(); });
+    if (res.error) { box.innerHTML = '<div class="result">' + esc(res.error) + '</div>'; return; }
+    var mapped = [];
+    box.innerHTML = res.results.map(function(r) {
+      var top = r.results && r.results[0];
+      if (top) mapped.push(top);
+      return '<div class="result">'
+        + '<div class="result-name">' + esc(r.address) + '</div>'
+        + '<div class="result-coords">' + (top
+            ? (+top.lat).toFixed(5) + ', ' + (+top.lon).toFixed(5) + ' — ' + esc(top.display_name || '')
+            : '<em>no match</em>') + '</div>'
+        + '</div>';
+    }).join('') + '<div class="result">' + res.summary.matched + '/' + res.summary.total + ' matched</div>';
+    if (mapped.length) showOnMap(mapped);
+    loadStats();
+  } catch(e) { box.innerHTML = '<div class="result">Error: ' + esc(String(e)) + '</div>'; }
+}
+
+document.getElementById('fwd-q').addEventListener('keydown', e => { if (e.key === 'Enter') doLookup(); });
+document.getElementById('rev-lat').addEventListener('keydown', e => { if (e.key === 'Enter') doReverse(); });
+document.getElementById('rev-lon').addEventListener('keydown', e => { if (e.key === 'Enter') doReverse(); });
+
+loadStatus();
+loadStats();
+</script>
+</body>
+</html>

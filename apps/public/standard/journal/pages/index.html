@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Journal - EmptyOS</title>
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/eos-components.css">
+<style>
+* { margin:0; padding:0; box-sizing:border-box }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100dvh; padding:env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 80px); -webkit-font-smoothing:antialiased; overscroll-behavior-y:contain }
+
+/* Date nav */
+.date-nav { display:flex; align-items:center; justify-content:center; gap:12px; margin-bottom:16px; animation:fadeDown 0.4s ease 0.05s both }
+.date-nav button { background:var(--bg-card); border:1px solid var(--border); color:var(--text-secondary); width:34px; height:34px; border-radius:8px; font-size:18px; cursor:pointer; transition:background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s; display:flex; align-items:center; justify-content:center }
+.date-nav button:active { transform:scale(0.93); border-color:var(--accent) }
+.date-label { font-size:15px; color:var(--accent); min-width:180px; text-align:center; font-weight:600 }
+/* `.date-nav .btn-today`, not bare `.btn-today`: the 34px square arrow rule
+   above (`.date-nav button`) outranked it, so "Today" sat in a 34px box at 18px
+   and spilled onto the next-day arrow. */
+.date-nav .btn-today { width:auto; white-space:nowrap; padding:8px 16px; font-size:12px; font-weight:600; border-radius:8px; background:var(--accent); color:var(--accent-ink); border:none; cursor:pointer; transition:transform 0.1s }
+.btn-today:active { transform:scale(0.95) }
+
+/* Streak pill (header) — surfaces /api/streak, previously computed but never shown */
+.streak-pill { font-size:12px; font-weight:600; color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--bg-card)); border:1px solid color-mix(in srgb,var(--accent) 30%,transparent); border-radius:999px; padding:4px 12px; white-space:nowrap; margin-left:auto; align-self:center }
+
+/* Heatmap — visual rules ship in eos-components.css (.eos-hm-*).
+   Only the journal-specific card wrap stays local. */
+.heatmap-wrap { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:16px; animation:cardIn 0.35s ease 0.1s both }
+
+/* Mood + Weather row */
+.mood-weather { display:flex; align-items:center; gap:8px; margin-bottom:16px; flex-wrap:wrap; animation:fadeDown 0.4s ease 0.15s both }
+.mood-btn { width:40px; height:40px; border-radius:50%; border:2px solid var(--border); background:var(--bg-card); cursor:pointer; font-size:18px; display:flex; align-items:center; justify-content:center; transition:background 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s, transform 0.2s, opacity 0.2s; -webkit-tap-highlight-color:transparent }
+.mood-btn:active { transform:scale(0.92) }
+.mood-btn.selected { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--bg-card)); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent) }
+.weather-chip { margin-left:auto; background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:4px 12px; font-size:12px; color:var(--text-secondary); display:flex; align-items:center; gap:4px; white-space:nowrap }
+
+/* Entry area */
+.entry-area { margin-bottom:16px; animation:fadeDown 0.4s ease 0.2s both }
+.entry-textarea { width:100%; min-height:150px; background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px; font-size:15px; color:var(--text); outline:none; font-family:inherit; resize:vertical; transition:border-color 0.2s,box-shadow 0.2s; line-height:1.6 }
+.entry-textarea:focus { border-color:color-mix(in srgb,var(--accent) 60%,transparent); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 10%,transparent) }
+.entry-textarea::placeholder { color:var(--text-secondary) }
+.entry-footer { display:flex; align-items:center; gap:8px; margin-top:8px }
+.char-count { font-size:11px; color:var(--text-muted); font-family:var(--mono) }
+.entry-footer .spacer { flex:1 }
+.autosave-status { font-size:11px; color:var(--text-muted); transition:color 0.2s }
+.autosave-status.saved { color:var(--success) }
+
+/* Template chips */
+.tpl-chips { display:flex; gap:8px; flex-wrap:wrap }
+.tpl-chip { padding:8px 12px; border-radius:8px; font-size:12px; font-weight:500; background:var(--bg-card); border:1px solid var(--border); color:var(--text-secondary); cursor:pointer; transition:background 0.12s, color 0.12s, border-color 0.12s, box-shadow 0.12s, transform 0.12s, opacity 0.12s; user-select:none }
+.tpl-chip:active { transform:scale(0.95); border-color:var(--accent); color:var(--accent) }
+
+/* Submit button */
+.submit-btn { padding:12px 24px; background:var(--accent); color:var(--accent-ink); border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; transition:transform 0.1s,opacity 0.15s }
+.submit-btn:active { transform:scale(0.96) }
+.submit-btn:disabled { opacity:0.5 }
+
+/* Milestone + Three things */
+.extras { display:grid; gap:12px; margin-bottom:16px; animation:cardIn 0.35s ease 0.25s both }
+.extra-card { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px }
+.extra-label { font-size:12px; font-weight:600; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; display:flex; align-items:center; gap:8px }
+.extra-input { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px 12px; font-size:14px; color:var(--text); outline:none; font-family:inherit; transition:border-color 0.2s }
+.extra-input:focus { border-color:color-mix(in srgb,var(--accent) 60%,transparent) }
+.extra-input::placeholder { color:var(--text-muted) }
+.three-inputs { display:flex; flex-direction:column; gap:8px }
+.thing-row { display:flex; align-items:center; gap:8px }
+.thing-num { font-size:13px; font-weight:700; color:var(--accent); min-width:18px }
+.thing-row .extra-input { flex:1 }
+.draft-btn { padding:4px 10px; border-radius:8px; font-size:11px; font-weight:600; background:var(--bg); border:1px solid var(--border); color:var(--text-secondary); cursor:pointer; text-transform:none; letter-spacing:0; display:inline-flex; align-items:center; gap:4px; transition:background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s; white-space:nowrap }
+.draft-btn:hover { border-color:color-mix(in srgb,var(--accent) 60%,transparent); color:var(--text) }
+.draft-btn:active { transform:scale(0.95) }
+.draft-btn.loading { opacity:0.5; pointer-events:none }
+.draft-hint { font-size:11px; color:var(--text-muted); margin-top:8px; text-transform:none; letter-spacing:0 }
+
+/* Action row */
+.action-row { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; animation:cardIn 0.35s ease 0.3s both }
+.action-btn { padding:12px 16px; border-radius:8px; font-size:13px; font-weight:600; background:var(--bg-card); border:1px solid var(--border); color:var(--text); cursor:pointer; transition:background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s; display:flex; align-items:center; gap:8px }
+.action-btn:active { transform:scale(0.95); border-color:var(--accent) }
+.action-btn.loading { opacity:0.5; pointer-events:none }
+
+/* Search */
+.search-wrap { position:relative; flex:1; min-width:160px }
+.search-input { width:100%; background:var(--bg-card); border:1px solid var(--border); border-radius:8px; padding:12px 12px 12px 32px; font-size:13px; color:var(--text); outline:none; font-family:inherit; transition:border-color 0.2s }
+.search-input:focus { border-color:color-mix(in srgb,var(--accent) 60%,transparent) }
+.search-icon { position:absolute; left:11px; top:50%; transform:translateY(-50%); width:14px; height:14px; color:var(--text-muted); pointer-events:none; display:flex; align-items:center; justify-content:center }
+.search-icon svg { width:14px; height:14px; display:block }
+.search-results { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; margin-top:8px; max-height:240px; overflow-y:auto; display:none }
+.search-results.show { display:block }
+.sr-item { padding:12px 16px; border-bottom:1px solid var(--border); cursor:pointer; transition:background 0.1s }
+.sr-item:last-child { border-bottom:none }
+.sr-item:active { background:color-mix(in srgb,var(--accent) 6%,transparent) }
+.sr-date { font-size:12px; color:var(--accent); font-weight:600; font-family:var(--mono) }
+.sr-snippet { font-size:13px; color:var(--text-secondary); margin-top:2px }
+
+/* AI Reflect output */
+.reflect-box { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:16px; font-size:14px; line-height:1.7; color:var(--text-secondary); display:none; animation:cardIn 0.35s }
+.reflect-box.show { display:block }
+
+/* Today's entries (read-only list under textarea) */
+.today-entries { margin:8px 0 16px }
+.today-entry { display:flex; align-items:flex-start; gap:12px; padding:8px 0; border-bottom:1px solid var(--border); font-size:13px }
+.today-entry:last-child { border-bottom:none }
+.te-time { font-family:var(--mono); font-size:12px; color:var(--text-muted); min-width:44px }
+.te-mood { font-size:14px; min-width:22px; text-align:center }
+.te-text { flex:1; color:var(--text-secondary); line-height:1.5; word-break:break-word }
+/* System breadcrumbs (reactor-written, author: ai) are dimmed so the day's
+   human entries stand out. Non-destructive — nothing is hidden or collapsed.
+   Dim via the muted token only: stacking opacity on top of --text-muted
+   composited to ~1.7:1 in the dark themes (below every token floor). */
+.today-entry.is-auto .te-text { color:var(--text-muted) }
+
+/* Related past entries (post-write nudge) */
+.related-entries { margin:0 0 16px; padding:12px; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg-surface) }
+.related-header { font-size:12px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:8px }
+.related-row { display:flex; align-items:baseline; gap:8px; padding:8px 0; font-size:13px; border-top:1px solid var(--border) }
+.related-row:first-of-type { border-top:none }
+.related-date { font-family:var(--mono); font-size:12px; color:var(--text-muted); min-width:80px }
+.related-emoji { font-size:13px; min-width:18px }
+.related-text { flex:1; color:var(--text-secondary); line-height:1.4; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.related-score { font-family:var(--mono); font-size:11px; color:var(--text-muted) }
+
+/* Recent entries */
+.recent-list { animation:cardIn 0.35s ease 0.35s both }
+.recent-day { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--border); cursor:pointer; transition:background 0.1s }
+.recent-day:last-child { border-bottom:none }
+.recent-day:active { background:color-mix(in srgb,var(--accent) 6%,transparent) }
+.rd-date { font-size:13px; font-weight:600; color:var(--text-heading); min-width:56px; font-family:var(--mono) }
+.rd-mood { font-size:18px; min-width:26px; text-align:center }
+.rd-preview { flex:1; font-size:13px; color:var(--text-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.rd-count { font-size:11px; color:var(--text-muted); background:var(--bg); padding:2px 8px; border-radius:6px }
+
+/* Phone: the footer wraps into rows rather than one row
+   that squeezed the template chips into a column and pushed Submit off-row. */
+@media(max-width:640px) {
+    .entry-footer { flex-wrap:wrap }
+    /* A template name is the user's own text: one line, cut with an ellipsis
+       at the footer's width rather than widening the page. */
+    .entry-footer .tpl-chips { min-width:0; max-width:100% }
+    .entry-footer .tpl-chip { white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis }
+    .entry-footer .submit-btn { margin-left:auto }
+}
+@media(max-width:400px) {
+    .date-label { min-width:140px; font-size:13px }
+    .mood-btn { width:36px; height:36px; font-size:18px }
+}
+</style>
+</head>
+<body>
+<script src="/static/realtime.js"></script>
+<script src="/static/eos.js"></script>
+<script src="/static/eos-components.js"></script>
+<script>EOS.nav('journal');</script>
+<script>
+if(window.EOS&&EOS.registerActions){EOS.registerActions({go_today:function(){goToday()},select_mood:function(m){selectMood(m)},ai_reflect:function(){aiReflect()},do_search:function(q){var i=document.getElementById("search-input");if(i){i.value=q;doSearch()}},pin_entry:function(q){
+    if(!q)return;var needle=String(q).toLowerCase();
+    var textarea=document.getElementById('entry-text');
+    if(textarea&&textarea.value.toLowerCase().indexOf(needle)!==-1){
+        var ds=document.getElementById('date-label');
+        var dateStr=ds?ds.textContent:'';
+        EOS.post('/journal/api/pin',{date:dateStr,time:'',text:needle}).then(function(r){
+            EOS_UI.toast(r.pinned?'Pinned':'Unpinned');
+        });return;
+    }
+    var days=document.querySelectorAll('.recent-day');
+    for(var i=0;i<days.length;i++){
+        if(days[i].textContent.toLowerCase().indexOf(needle)!==-1){
+            var dateEl=days[i].querySelector('.rd-date');
+            var preview=days[i].querySelector('.rd-preview');
+            EOS.post('/journal/api/pin',{date:dateEl?dateEl.textContent:'',time:'',text:preview?preview.textContent:q}).then(function(r){
+                EOS_UI.toast(r.pinned?'Pinned':'Unpinned');
+            });return;
+        }
+    }
+    EOS_UI.toast('No entry matched "'+q+'"',false);
+}},[{name:"go_today",description:"Navigate to today",params:[]},{name:"select_mood",description:"Set mood: great/good/okay/low/bad",params:["mood"]},{name:"ai_reflect",description:"Generate AI reflection",params:[]},{name:"do_search",description:"Search journal entries",params:["query"]},{name:"pin_entry",description:"Pin/unpin a journal entry by matching text",params:["query"]}],{description:"Daily journal — mood, entries, AI reflection, heatmap, search.",quickActions:[{label:"Reflect",msg:"Generate an AI reflection for today."},{label:"Mood trend",msg:"How has my mood been this week?"},{label:"Write prompt",msg:"Give me a journaling prompt."}]});}
+</script>
+
+<div class="page" style="position:relative">
+    <!-- Header -->
+    <div class="eos-header">
+        <h1>Journal</h1>
+        <span class="streak-pill" id="streak-pill" hidden></span>
+        <button class="btn-settings" onclick="openAppSettings()" title="Settings">&#9881; Settings</button>
+    </div>
+
+    <!-- Date navigation -->
+    <div class="date-nav">
+        <button onclick="changeDate(-1)" title="Previous day">◀</button>
+        <span class="date-label" id="date-label"></span>
+        <button onclick="changeDate(1)" title="Next day">▶</button>
+        <button class="btn-today" onclick="goToday()" title="Jump back to today">Today</button>
+    </div>
+
+    <div class="extra-card" id="gallery-day" hidden style="margin-bottom:16px"></div>
+
+    <!-- Heatmap -->
+    <div class="heatmap-wrap">
+        <div id="heatmap"></div>
+    </div>
+
+    <!-- Mood selector + Weather -->
+    <div class="mood-weather" role="radiogroup" aria-label="Mood">
+        <button class="mood-btn" data-mood="great" onclick="selectMood('great')" title="Mood: great">😊</button>
+        <button class="mood-btn" data-mood="good" onclick="selectMood('good')" title="Mood: good">🙂</button>
+        <button class="mood-btn selected" data-mood="okay" onclick="selectMood('okay')" title="Mood: okay">😐</button>
+        <button class="mood-btn" data-mood="low" onclick="selectMood('low')" title="Mood: low">😔</button>
+        <button class="mood-btn" data-mood="bad" onclick="selectMood('bad')" title="Mood: bad">😢</button>
+        <div class="weather-chip" id="weather">--</div>
+    </div>
+
+    <!-- Entry textarea -->
+    <div class="entry-area">
+        <textarea class="entry-textarea" id="entry-text" placeholder="What's on your mind?"></textarea>
+        <div class="entry-footer">
+            <span class="char-count" id="char-count">0</span>
+            <span class="autosave-status" id="autosave"></span>
+            <span class="spacer"></span>
+            <div class="tpl-chips" id="tpl-chips"></div>
+            <button class="tpl-chip" onclick="logActivity()" title="Log something you did away from the keyboard — a class, workout, walk, or catch-up">🏃 Log activity</button>
+            <button class="submit-btn" id="submit-btn" onclick="submitEntry()" title="Save this entry to today's journal note">Submit</button>
+        </div>
+    </div>
+
+    <!-- Today's entries (read-only) -->
+    <div class="today-entries" id="today-entries"></div>
+
+    <!-- Related past entries — populated after submit when an entry is rich enough to embed -->
+    <div class="related-entries" id="related-entries" hidden></div>
+
+    <!-- Milestone + Three things -->
+    <div class="extras">
+        <div class="extra-card">
+            <div class="extra-label"><span>🎯</span> Today's Milestone</div>
+            <input class="extra-input" id="milestone" placeholder="What did you achieve today?" />
+            <div id="milestone-save" aria-live="polite"></div>
+        </div>
+        <div class="extra-card">
+            <div class="extra-label" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span><span>✨</span> 3 Good Things Today</span>
+                <button class="draft-btn" id="draft-things-btn" onclick="draftThreeThings()" title="Draft from what you did today" hidden><span>✨</span> Draft from today</button>
+            </div>
+            <div class="three-inputs">
+                <div class="thing-row"><span class="thing-num">1</span><input class="extra-input" id="thing1" placeholder="Something good..." /></div>
+                <div class="thing-row"><span class="thing-num">2</span><input class="extra-input" id="thing2" placeholder="Something good..." /></div>
+                <div class="thing-row"><span class="thing-num">3</span><input class="extra-input" id="thing3" placeholder="Something good..." /></div>
+            </div>
+            <div class="draft-hint" id="draft-things-hint" hidden></div>
+            <div id="three-things-save" aria-live="polite"></div>
+        </div>
+    </div>
+
+    <!-- AI Reflect + Search -->
+    <div class="action-row">
+        <button class="action-btn" id="reflect-btn" onclick="aiReflect()" title="Ask the AI for a short reflection on today's entries"><span>🤖</span> AI Reflect</button>
+        <span id="model-pill" style="align-self:center"></span>
+        <div class="search-wrap">
+            <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span>
+            <input class="search-input" id="search-input" placeholder="Search journal..." oninput="doSearch()" />
+        </div>
+    </div>
+
+    <!-- AI Reflection output -->
+    <div class="reflect-box eos-personal" id="reflect-box"></div>
+
+    <!-- Search results -->
+    <div class="search-results" id="search-results"></div>
+
+    <!-- Recent entries -->
+    <div class="eos-section-title">Recent Entries</div>
+    <div class="recent-list" id="recent"></div>
+</div>
+
+<script>
+const MOODS = {great:'😊', good:'🙂', okay:'😐', low:'😔', bad:'😢'};
+const galleryDateParam = new URLSearchParams(location.search).get('date');
+let currentDate = /^\d{4}-\d{2}-\d{2}$/.test(galleryDateParam || '')
+    ? new Date(galleryDateParam + 'T12:00:00') : new Date();
+let selectedMood = 'okay';
+let submitting = false;
+
+// --- Date helpers ---
+function fmtDate(d) {
+    return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function fmtLabel(d) {
+    return d.toLocaleDateString('en-US', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+}
+function isToday(d) {
+    const t = new Date();
+    return d.getFullYear()===t.getFullYear() && d.getMonth()===t.getMonth() && d.getDate()===t.getDate();
+}
+
+function changeDate(delta) {
+    const day = new Date(currentDate);
+    day.setDate(day.getDate() + delta);
+    showDay(day, '/journal/?date=' + fmtDate(day));
+}
+function goToday() {
+    showDay(new Date(), '/journal/');
+}
+function showDay(day, url) {
+    const changed = fmtDate(day) !== fmtDate(currentDate);
+    history.replaceState(null, '', url);
+    if (changed) {
+        currentDate = day;
+        restoreEntryDraft();
+        selectMood('okay');
+        document.getElementById('autosave').textContent = '';
+        document.getElementById('related-entries').hidden = true;
+        document.getElementById('gallery-day').hidden = true;
+    }
+    loadAll();
+}
+
+// --- Mood ---
+function selectMood(mood) {
+    selectedMood = mood;
+    document.querySelectorAll('.mood-btn').forEach(b => {
+        b.classList.toggle('selected', b.dataset.mood === mood);
+    });
+}
+
+// --- Char count + draft (NO auto-POST) ---
+// Earlier versions auto-POSTed every 1s of idle to /api/entry — but that
+// endpoint APPENDS a new entry rather than overwriting a draft, so each
+// keystroke pause created a duplicate journal entry. Now we just keep
+// the char counter live and stash a local draft so the user doesn't lose
+// in-progress text on accidental reload. Submit is the only thing that
+// posts.
+const DRAFT_KEY = 'eos.journal.draft';
+const unsavedDrafts = new Map();
+function draftKey(day) { return DRAFT_KEY + '.' + day; }
+
+function restoreEntryDraft() {
+    const ta = document.getElementById('entry-text');
+    const day = fmtDate(currentDate);
+    ta.value = unsavedDrafts.get(day) ?? '';
+    if (!unsavedDrafts.has(day)) {
+        try { ta.value = localStorage.getItem(draftKey(day)) || ''; } catch (e) {}
+    }
+    document.getElementById('char-count').textContent = ta.value.length;
+}
+
+function setupAutosave() {
+    try {
+        const legacy = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+        if (legacy && /^\d{4}-\d{2}-\d{2}$/.test(legacy.date) && typeof legacy.text === 'string') {
+            const key = draftKey(legacy.date);
+            if (localStorage.getItem(key) === null) localStorage.setItem(key, legacy.text);
+            localStorage.removeItem(DRAFT_KEY);
+        }
+    } catch (e) {}
+    restoreEntryDraft();
+    const ta = document.getElementById('entry-text');
+    ta.addEventListener('input', () => {
+        document.getElementById('char-count').textContent = ta.value.length;
+        const day = fmtDate(currentDate);
+        try {
+            localStorage.setItem(draftKey(day), ta.value);
+            unsavedDrafts.delete(day);
+        } catch (e) {
+            unsavedDrafts.set(day, ta.value);
+            try { localStorage.removeItem(draftKey(day)); } catch (e) {}
+        }
+    });
+}
+
+// --- Quick-log an off-system activity ---
+// The wheel counts logged signals, so a class/workout/outing done away from the
+// keyboard reads as zero unless recorded. Dimension is inferred server-side — no
+// picker (the wheel stays a silent rubric).
+function logActivity() {
+    EOS_UI.formModal({
+        title: 'Log an activity',
+        fields: [
+            { key: 'activity', label: 'What did you do?', type: 'text', required: true,
+              placeholder: 'e.g. jumper class, gym session, coffee with a friend' }
+        ],
+        onSubmit: async function(vals) {
+            var activity = (vals.activity || '').trim();
+            if (!activity) return;
+            try {
+                await EOS.post('/journal/api/activity', {date: fmtDate(currentDate), activity: activity});
+                EOS_UI.toast('Logged: ' + activity, true);
+                loadToday(); loadRecent(); loadHeatmap();
+            } catch (e) {
+                EOS_UI.toast("Couldn't log that", false);
+            }
+        }
+    });
+}
+
+// --- Submit ---
+async function submitEntry() {
+    const ta = document.getElementById('entry-text');
+    const draft = ta.value;
+    const text = draft.trim();
+    if (!text || submitting) return;
+    const day = fmtDate(currentDate);
+    const key = draftKey(day);
+    submitting = true;
+    document.getElementById('submit-btn').disabled = true;
+    try {
+        const result = await EOS.post('/journal/api/entry', {date: day, text, mood: selectedMood});
+        if (result?.status !== 'ok' && !(result?.ok === true && result.queued === true)) {
+            throw new Error(result?.error || 'Entry was not saved');
+        }
+        if (unsavedDrafts.get(day) === draft) unsavedDrafts.delete(day);
+        try {
+            if (localStorage.getItem(key) === draft) localStorage.removeItem(key);
+        } catch (e) {}
+        if (fmtDate(currentDate) === day) {
+            if (ta.value === draft) {
+                ta.value = '';
+                document.getElementById('char-count').textContent = '0';
+            }
+            document.getElementById('autosave').textContent = '';
+            loadToday();
+            showRelatedEntries(text).catch(()=>{});
+        }
+        loadRecent();
+        loadHeatmap();
+        loadStreak();
+    } catch(e) {
+        if (fmtDate(currentDate) === day) {
+            document.getElementById('autosave').textContent = 'Save failed. Try submitting again.';
+        } else {
+            EOS_UI.toast('Could not save the entry for ' + day + '. Your draft is still available.', false);
+        }
+    } finally {
+        submitting = false;
+        document.getElementById('submit-btn').disabled = false;
+    }
+}
+
+// --- Related past entries (post-write nudge) ---
+async function showRelatedEntries(text) {
+    const date = currentDate;
+    var panel = document.getElementById('related-entries');
+    panel.hidden = true;
+    panel.innerHTML = '';
+    if (!text || text.length < 30) return;  // matches backend _RELATED_MIN_CHARS
+    var url = '/journal/api/related?top_k=4&text=' + encodeURIComponent(text);
+    var data;
+    try { data = await EOS.api(url); } catch (e) { return; }
+    if (currentDate !== date) return;
+    var hits = (data && data.results) || [];
+    if (!hits.length) return;
+    var rows = hits.map(function(h){
+        var preview = (h.text || '').replace(/\s+/g, ' ').slice(0, 120);
+        return '<div class="related-row">'
+          + '<span class="related-date">' + h.date + '</span>'
+          + ' <span class="related-emoji">' + (h.emoji || '') + '</span>'
+          + ' <span class="related-text eos-personal">' + esc(preview) + '</span>'
+          + ' <span class="related-score">cos ' + (h.score||0).toFixed(2) + '</span>'
+          + '</div>';
+    }).join('');
+    panel.innerHTML = '<div class="related-header">You wrote about this before</div>' + rows;
+    panel.hidden = false;
+}
+
+// Each date and section owns its pending values and at most one in-flight save.
+const extraFields = {milestone: ['milestone'], 'three-things': ['thing1', 'thing2', 'thing3']};
+const extraSaves = new Map();
+
+function renderExtraSaveStatus(section) {
+    const day = fmtDate(currentDate);
+    const save = extraSaves.get(day + '/' + section);
+    const host = document.getElementById(section + '-save');
+    host.innerHTML = save?.failed ? EOS_UI.errorState({
+        message: 'Could not save ' + (section === 'milestone' ? 'the milestone.' : 'your three good things.'),
+        onRetry: 'flushExtraSave(' + JSON.stringify(day) + ',' + JSON.stringify(section) + ')',
+    }) : '';
+    if (save?.values && !save.failed) host.textContent = 'Saving…';
+}
+
+function queueExtraSave(section) {
+    const day = fmtDate(currentDate);
+    const key = day + '/' + section;
+    const values = extraFields[section].map(id => document.getElementById(id).value.trim());
+    const save = extraSaves.get(key) || {timer: null, saving: false};
+    clearTimeout(save.timer);
+    save.values = values.some(Boolean) ? values : null;
+    save.failed = false;
+    save.timer = save.values ? setTimeout(() => {
+        save.timer = null;
+        flushExtraSave(day, section);
+    }, 800) : null;
+    if (save.values || save.saving) extraSaves.set(key, save);
+    else extraSaves.delete(key);
+    renderExtraSaveStatus(section);
+}
+
+async function flushExtraSave(day, section) {
+    const key = day + '/' + section;
+    const save = extraSaves.get(key);
+    if (!save?.values || save.saving || save.timer) return;
+    const values = save.values;
+    save.saving = true;
+    save.failed = false;
+    const body = section === 'milestone' ? {date: day, text: values[0]} : {date: day, things: values};
+    if (fmtDate(currentDate) === day) renderExtraSaveStatus(section);
+    try {
+        const result = await EOS.post('/journal/api/' + section, body);
+        if (result?.ok !== true) throw new Error(result?.error || 'Save failed');
+        if (save.values === values) save.values = null;
+        if (fmtDate(currentDate) === day && loadingDay) loadToday();
+    } catch (e) {
+        if (save.values === values) {
+            save.failed = true;
+            if (fmtDate(currentDate) !== day) {
+                EOS_UI.toast('A journal save failed for ' + day + '. Open that date to retry.', false);
+            }
+        }
+    } finally {
+        save.saving = false;
+        if (!save.values) extraSaves.delete(key);
+        else if (save.values !== values && !save.timer) flushExtraSave(day, section);
+        if (fmtDate(currentDate) === day) renderExtraSaveStatus(section);
+    }
+}
+
+// Draft "things I shipped/moved today" from real activity signals, fill only the
+// empty slots (never clobber the user's own words or a field they're editing),
+// then persist via the existing three-things save. Clicking the button — or
+// landing here via the evening nudge's ?draft=1 link — is the user's own act.
+let _draftAutoRan = false;
+async function draftThreeThings() {
+    const btn = document.getElementById('draft-things-btn');
+    const hint = document.getElementById('draft-things-hint');
+    const date = currentDate;
+    const day = fmtDate(date);
+    if (btn) btn.classList.add('loading');
+    try {
+        const res = await EOS.api('/journal/api/three-things/draft?date=' + day);
+        if (date !== currentDate) return;
+        const drafts = (res && res.drafts) || [];
+        if (!drafts.length) {
+            if (hint) { hint.textContent = 'Nothing to draft yet — do a few things today and try again.'; hint.hidden = false; }
+            return;
+        }
+        let di = 0, filled = 0;
+        ['thing1','thing2','thing3'].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el || document.activeElement === el) return;
+            if (el.value.trim() || di >= drafts.length) return;
+            el.value = drafts[di++]; filled++;
+        });
+        if (filled) {
+            if (hint) {
+                // Mark the drafted values as AI-authored (provenance / DL-7).
+                var prov = (res.provenance && res.provenance.mode && window.EOS_UI && EOS_UI.provenance)
+                    ? ' ' + EOS_UI.provenance(res.provenance) : '';
+                hint.innerHTML = '✨ Drafted from today — edit or keep.' + prov;
+                hint.hidden = false;
+            }
+            queueExtraSave('three-things');
+        } else if (hint) {
+            hint.textContent = 'Your wins are already filled in.'; hint.hidden = false;
+        }
+    } catch (e) {
+        if (hint && date === currentDate) { hint.textContent = 'Could not draft right now.'; hint.hidden = false; }
+    } finally {
+        if (btn && date === currentDate) btn.classList.remove('loading');
+    }
+}
+
+// --- Templates ---
+async function loadTemplates() {
+    try {
+        const data = await EOS.api('/journal/api/templates');
+        const wrap = document.getElementById('tpl-chips');
+        wrap.innerHTML = data.map(t => `<button class="tpl-chip" title="Insert the ${escAttr(t.name)} template into the entry" onclick="insertTemplate('${escAttr(t.content)}')">${esc(t.name)}</button>`).join('');
+    } catch(e) {
+        document.getElementById('tpl-chips').innerHTML =
+            ['Morning','Evening','Weekly'].map(n => `<button class="tpl-chip" title="Insert the ${n} template into the entry" onclick="insertTemplate('## ${n}\\n\\n')">${n}</button>`).join('');
+    }
+}
+function insertTemplate(content) {
+    const ta = document.getElementById('entry-text');
+    ta.value += content.replace(/\\n/g, '\n');
+    ta.focus();
+    ta.dispatchEvent(new Event('input'));
+}
+
+// --- AI Reflect ---
+async function aiReflect() {
+    const btn = document.getElementById('reflect-btn');
+    const box = document.getElementById('reflect-box');
+    btn.classList.add('loading');
+    btn.innerHTML = '<span>🤖</span> Reflecting...';
+    try {
+        const data = await EOS.post('/journal/api/ai-reflect', {days: 7});
+        var chip = (data.provenance && data.provenance.mode) ? '<div style="margin-bottom:8px">' + EOS_UI.provenance(data.provenance) + '</div>' : '';
+        box.innerHTML = chip + esc(data.reflection || 'No reflection generated.').replace(/\n/g, '<br>');
+        box.classList.add('show');
+    } catch(e) {
+        // No Retry here: the AI Reflect button above IS the retry, and a
+        // "Try loading again" control must never re-fire a think() call.
+        box.innerHTML = EOS_UI.errorState({message: 'Could not generate a reflection.'});
+        box.classList.add('show');
+    } finally {
+        btn.classList.remove('loading');
+        btn.innerHTML = '<span>🤖</span> AI Reflect';
+    }
+}
+
+// --- Search ---
+let searchTimer;
+function doSearch() {
+    clearTimeout(searchTimer);
+    const q = document.getElementById('search-input').value.trim();
+    const wrap = document.getElementById('search-results');
+    if (!q) { wrap.classList.remove('show'); return; }
+    searchTimer = setTimeout(async () => {
+        try {
+            // /api/search returns {results:[{date, entries:[{text,emoji,...}]}], ...}
+            // (was read as a bare array of {date,snippet} — search silently died).
+            const data = await EOS.api('/journal/api/search?q=' + encodeURIComponent(q));
+            const rows = (data && data.results) || [];
+            if (!rows.length) {
+                wrap.innerHTML = EOS_UI.emptyState({message:'No results found'});
+            } else {
+                wrap.innerHTML = rows.map(r => {
+                    const first = (r.entries && r.entries[0]) || {};
+                    const snippet = (first.text || '').replace(/\s+/g, ' ').slice(0, 120);
+                    const more = (r.entries && r.entries.length > 1)
+                        ? ` · ${r.entries.length} matches` : '';
+                    return `
+                    <div class="sr-item" onclick="jumpToDate('${escAttr(r.date)}')">
+                        <div class="sr-date">${esc(r.date)}${more}</div>
+                        <div class="sr-snippet eos-personal">${esc(snippet)}</div>
+                    </div>`;
+                }).join('');
+            }
+            wrap.classList.add('show');
+        } catch(e) { wrap.classList.remove('show'); }
+    }, 400);
+}
+function jumpToDate(dateStr) {
+    document.getElementById('search-results').classList.remove('show');
+    document.getElementById('search-input').value = '';
+    showDay(new Date(dateStr + 'T12:00:00'), '/journal/?date=' + dateStr);
+}
+
+// --- Weather ---
+async function loadWeather() {
+    try {
+        const w = await EOS.api('/briefing/api/weather');
+        document.getElementById('weather').innerHTML = `${esc(w.description)} ${w.temperature || ''}°`;
+    } catch(e) {}
+}
+
+// --- Heatmap ---
+async function loadHeatmap() {
+    try {
+        const data = await EOS.api('/journal/api/heatmap?months=6');
+        // API returns [{date, count}, ...] — coerce to {date: count} for the helper.
+        let dates = {};
+        if (Array.isArray(data)) {
+            data.forEach(d => { if (d && d.date) dates[d.date] = d.count || 0; });
+        } else if (data && data.dates && typeof data.dates === 'object') {
+            dates = data.dates;
+        } else if (data && typeof data === 'object') {
+            dates = data;
+        }
+        EOS_UI.yearHeatmap({
+            mount: '#heatmap',
+            data: dates,
+            months: 6,
+            showStats: true,
+            showMonthLabels: false,
+            intensity: c => c === 0 ? 0 : c <= 1 ? 1 : c <= 2 ? 2 : c <= 4 ? 3 : 4,
+            tooltipFor: (date, count) => `${date}: ${count} entries`,
+        });
+    } catch(e) {
+        document.getElementById('heatmap').innerHTML = EOS_UI.errorState({message: 'Could not load the writing heatmap.', onRetry: 'loadHeatmap()'});
+    }
+}
+
+const _J = EOS_UI.store({today: null, todayStatus: 'loading', recent: null, recentError: false}, function(s) {
+    const host = document.getElementById('today-entries');
+    host.setAttribute('aria-busy', String(s.todayStatus === 'loading'));
+    if (s.todayStatus === 'error') {
+        host.innerHTML = EOS_UI.errorState({message: 'Could not load entries for this day.', onRetry: 'loadToday()'});
+    } else if (s.todayStatus === 'loading') {
+        EOS_UI.loading('today-entries');
+    } else {
+        renderTodayEntries(s.today);
+    }
+    if (s.recent !== null || s.recentError) renderRecentEntries(s.recent, s.recentError);
+});
+
+let dayRequest = 0;
+let displayedDay = '';
+let loadedDay = '';
+let loadingDay = false;
+
+// --- Load today's data ---
+async function loadToday() {
+    const ds = fmtDate(currentDate);
+    const request = ++dayRequest;
+    document.getElementById('date-label').textContent = fmtLabel(currentDate);
+    if (displayedDay !== ds) {
+        displayedDay = ds;
+        loadedDay = '';
+        document.getElementById('draft-things-hint').hidden = true;
+        document.getElementById('draft-things-btn').classList.remove('loading');
+        restoreExtras({}, true);
+    }
+    if (loadedDay !== ds) _J.set({today: null, todayStatus: 'loading'});
+    loadingDay = true;
+    try {
+        const data = await EOS.api('/journal/api/today?date=' + ds);
+        if (request !== dayRequest) return;
+        if (data?.error || !Array.isArray(data?.entries)) throw new Error('Invalid day response');
+        loadingDay = false;
+        const firstLoad = loadedDay !== ds;
+        loadedDay = ds;
+        _J.set({today: data.entries, todayStatus: 'ready'});
+        if (data.mood && MOODS[data.mood]) selectMood(data.mood);
+        restoreExtras(data, firstLoad);
+    } catch(e) {
+        if (request !== dayRequest) return;
+        loadingDay = false;
+        loadedDay = '';
+        _J.set({today: null, todayStatus: 'error'});
+    }
+}
+
+function restoreExtras(data, newDay) {
+    const day = fmtDate(currentDate);
+    const milestone = (data.milestone || '').trim().replace(/^[-*]\s*/, '').replace(/^🏆\s*/, '').trim();
+    const tt = (data.three_things || '').split('\n')
+        .map(l => l.replace(/^\s*\d+\.\s*/, '').trim());
+    const saved = {milestone: [milestone], 'three-things': tt};
+    for (const [section, fields] of Object.entries(extraFields)) {
+        const pending = extraSaves.get(day + '/' + section)?.values;
+        for (const [index, id] of fields.entries()) {
+            const el = document.getElementById(id);
+            el.disabled = loadedDay !== day;
+            if (newDay || (!pending && document.activeElement !== el)) {
+                el.value = (pending || saved[section])[index] || '';
+            }
+        }
+        renderExtraSaveStatus(section);
+    }
+
+    // Show the ✨ "Draft from today" button only when the feature is on.
+    const draftBtn = document.getElementById('draft-things-btn');
+    if (draftBtn) draftBtn.hidden = !data.draft_enabled;
+
+    // Deep-link from the evening nudge: auto-draft once if the slots are empty.
+    if (data.draft_enabled && !_draftAutoRan
+        && new URLSearchParams(location.search).get('draft') === '1'
+        && !extraFields['three-things'].some(id => document.getElementById(id).value.trim())) {
+        _draftAutoRan = true;
+        draftThreeThings();
+    }
+}
+
+// Journaling streak — /api/streak was computed but never surfaced.
+async function loadStreak() {
+    try {
+        const d = await EOS.api('/journal/api/streak');
+        const el = document.getElementById('streak-pill');
+        if (!el) return;
+        const n = (d && d.streak) || 0;
+        if (n > 0) {
+            // A plain count, not a 🔥 badge: §10 allows a streak on a thin
+            // dimension, never the engagement-bait styling.
+            el.textContent = n === 1 ? 'Journaled today' : 'Journaled ' + n + ' days running';
+            el.hidden = false;
+        } else {
+            el.hidden = true;
+        }
+    } catch(e) {}
+}
+
+function renderTodayEntries(entries) {
+    const el = document.getElementById('today-entries');
+    if (!el) return;
+    if (!entries || !entries.length) {
+        el.innerHTML = '<div class="eos-empty">No entries yet today</div>';
+        return;
+    }
+    el.innerHTML = entries.map(e => `
+        <div class="today-entry${e.auto ? ' is-auto' : ''}"${e.auto ? ' title="System breadcrumb"' : ''}>
+            <span class="te-time">${esc(e.time || '')}</span>
+            <span class="te-mood">${esc(e.emoji || '')}</span>
+            <span class="te-text eos-personal">${esc(e.text || '')}</span>
+        </div>
+    `).join('');
+}
+
+function renderRecentEntries(data, failed) {
+    const el = document.getElementById('recent');
+    if (!el) return;
+    if (failed) {
+        el.innerHTML = '<div class="eos-empty">Could not load recent entries</div>';
+        return;
+    }
+    if (!data || data.length === 0) {
+        el.innerHTML = '<div class="eos-empty">No recent entries</div>';
+        return;
+    }
+    el.innerHTML = data.map(d => `
+        <div class="recent-day" onclick="jumpToDate('${escAttr(d.date)}')">
+            <span class="rd-date">${esc((d.date||'').slice(5))}</span>
+            <span class="rd-mood">${MOODS[d.mood] || ''}</span>
+            <span class="rd-preview eos-personal">${esc(d.preview || '')}</span>
+            <span class="rd-count">${d.entry_count || d.entries || 0}</span>
+        </div>
+    `).join('');
+}
+
+// --- Recent entries ---
+async function loadRecent() {
+    try {
+        const data = await EOS.api('/journal/api/recent?days=14');
+        _J.set({recent: data || [], recentError: false});
+    } catch(e) {
+        _J.set({recentError: true});
+    }
+}
+
+async function loadGalleryDay() {
+    const date = currentDate;
+    const day = fmtDate(date), panel = document.getElementById('gallery-day');
+    try {
+        const [summary, refs] = await Promise.all([
+            EOS.api('/media-gallery/api/day?date=' + day),
+            EOS.api('/media-gallery/api/references?target_app=journal&target_id=' + day)
+        ]);
+        if (currentDate !== date) return;
+        const items = (refs.items || []).map(r => {
+            const name = r.item ? r.item.filename : (r.status === 'changed' ? 'Changed file' : 'Unavailable media');
+            return '<li><a href="/media-gallery/#' + encodeURIComponent(r.media_id) + '">' + esc(name) + '</a> · ' + esc(r.status) + '</li>';
+        }).join('');
+        panel.innerHTML = '<div class="extra-label">Gallery for this day</div>' +
+            '<a href="/media-gallery/?from=' + day + '&to=' + day + '">' + summary.photos + ' photos · ' + summary.videos + ' videos</a>' +
+            (items ? '<ul>' + items + '</ul>' : '');
+        panel.hidden = false;
+    } catch(e) { if (currentDate === date) panel.hidden = true; }
+}
+
+// --- Load all ---
+function loadAll() {
+    loadToday();
+    loadGalleryDay();
+    loadRecent();
+    loadHeatmap();
+    loadStreak();
+}
+
+// --- Init ---
+loadAll();
+loadWeather();
+loadTemplates();
+setupAutosave();
+for (const [section, fields] of Object.entries(extraFields)) {
+    fields.forEach(id => document.getElementById(id).addEventListener('input', () => queueExtraSave(section)));
+}
+
+// Keyboard: Ctrl+Enter to submit
+document.getElementById('entry-text').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitEntry(); }
+});
+
+// Keyboard shortcuts
+if (EOS.keys) {
+    EOS.keys.register('n', 'New entry', function() { document.getElementById('entry-text').focus(); });
+    EOS.keys.register('r', 'Refresh', function() { loadToday(); loadRecent(); loadHeatmap(); });
+}
+
+// Hands-Free gesture overrides
+// Thumb_Up/Down on the journal page records today's mood milestone without
+// typing anything. The ambient "how did today feel" signal.
+if (EOS.handsFree) {
+    var _recordMood = async function(label) {
+        try {
+            // Log a mood-tagged journal entry, NOT a milestone — the milestone
+            // field is now single-value set-semantics, so writing mood there
+            // would clobber the day's achievement.
+            // The date rides along so an entry queued offline lands on the
+            // day it was made, not the day it syncs.
+            await EOS.post('/journal/api/entry', {date: fmtDate(new Date()), text: 'Felt ' + label, mood: label});
+            if (window.EOS_UI) EOS_UI.toast('Mood saved: ' + label, true);
+            if (typeof loadAll === 'function') loadAll();
+        } catch (e) {
+            if (window.EOS_UI) EOS_UI.toast('Mood save failed', false);
+        }
+    };
+    EOS.handsFree.registerGesture('Thumb_Up', function() { _recordMood('good'); }, "Mark today 'good'");
+    EOS.handsFree.registerGesture('Thumb_Down', function() { _recordMood('bad'); }, "Mark today 'bad'");
+}
+
+// Live updates
+EOS.on('journal:entry', () => { loadToday(); loadRecent(); loadHeatmap(); loadStreak(); });
+
+// Model pill — which think provider AI Reflect will spend budget on (click to switch)
+if (window.EOS_UI && EOS_UI.modelPill) {
+    EOS_UI.modelPill({ app: 'journal', mount: '#model-pill', domain: 'text' });
+}
+
+// --- App Settings slide-out (shared helper) ---
+var _appSettings = EOS_UI.settingsPanel({
+    id: 'app-settings-panel',
+    title: 'Journal Settings',
+    app: 'journal',
+});
+function openAppSettings() { _appSettings.open(); }
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+[app]
+id = "billing"
+store_category = "meta"
+name = "Billing"
+version = "2.0.0"
+description = "LLM + image cost tracking — real tokens, daily stats, budget alerts, cost per project incl. coding-agent subscriptions"
+dimensions = ["financial"]
+
+[app.entry]
+module = "app"
+class = "BillingApp"
+
+[requires]
+capabilities = ["read", "write", "think"]
+events = ["think:executed", "studio:generated"]
+
+# Storage domains this app touches (docs/CLOUD-ARCHITECTURE.md; advisory)
+[storage]
+operational = "data"   # usage counters + cost telemetry in data/
+
+[provides.cli]
+commands = ["billing"]
+
+[provides.web]
+prefix = "/billing"
+
+[provides.events]
+emits = ["billing:budget_alert", "billing:report_generated"]
+
+[provides.settings]
+schema = [
+    {key = "billing.daily_budget", label = "Daily Budget ($)", type = "number", default = 0, min = 0, hint = "0 disables the budget bar."},
+    {key = "billing.alert_threshold", label = "Alert at % of Budget", type = "number", default = 80, min = 0, max = 100, hint = "Emits billing:budget_alert above this % of daily budget."},
+    {key = "billing.claude_plan_monthly_usd", label = "Claude plan fee ($/month, blank = none)", type = "number", min = 0, hint = "Split across projects by their share of this plan's use; a period gets its share of the month."},
+    {key = "billing.codex_plan_monthly_usd", label = "Codex plan fee ($/month, blank = none)", type = "number", min = 0, hint = "Same split as the Claude plan fee."},
+    {key = "billing.flow_credit_usd", label = "Video credit price ($ per credit, blank = show credits)", type = "number", min = 0, hint = "Converts MV cost-ledger credits to dollars."},
+    {key = "billing.include_mv_ledgers", label = "Count MV cost ledgers in project cost", type = "boolean", default = true, hint = "Reads every *-mv-cost-ledger.md in the vault."},
+]
+
+[provides.assistant]
+commands = [
+    {slash = "/billing", method = "today_summary"},
+]

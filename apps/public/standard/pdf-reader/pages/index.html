@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Reader</title>
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/eos-components.css">
+<link rel="stylesheet" href="/pdf-reader/pages/pdf-reader.css">
+</head>
+<!-- data-no-dict: double-click selects words to highlight here; the
+     global dictionary pop-up would open on top of the highlight pop-up -->
+<body data-no-dict>
+<div id="eos-nav"></div>
+<div id="pr-anchor" aria-hidden="true"></div>
+
+<!-- ── home: continue reading + every vault PDF ─────────────────────── -->
+<div class="pr-home" id="pr-home" hidden>
+  <header class="pr-head">
+    <div>
+      <h1>PDF Reader</h1>
+      <p class="pr-sub">Read any PDF in your vault. It reopens on the page where you stopped.</p>
+    </div>
+    <button class="eos-btn btn-settings" id="pr-settings-home" title="Reader settings">&#9881; Settings</button>
+  </header>
+
+  <input type="search" class="pr-search" id="pr-q" placeholder="Search vault PDFs by name or folder…" aria-label="Search vault PDFs" autocomplete="off">
+
+  <section id="pr-continue-wrap" hidden>
+    <h2 class="pr-label">Continue reading</h2>
+    <div class="pr-list" id="pr-continue"></div>
+  </section>
+
+  <section>
+    <h2 class="pr-label" id="pr-all-label">All PDFs</h2>
+    <div class="pr-folders" id="pr-all"></div>
+  </section>
+</div>
+
+<!-- ── reader ─────────────────────────────────────────────────────────── -->
+<div class="pr-reader" id="pr-reader" hidden>
+  <div class="pr-bar" role="toolbar" aria-label="Reader controls">
+    <button class="eos-btn eos-btn-sm" id="pr-back" title="Back to the list of vault PDFs">&larr;</button>
+    <button class="eos-btn eos-btn-sm" id="pr-side-toggle" title="Show or hide the contents, pages and search sidebar (t)" aria-pressed="true">&#9776;</button>
+    <div class="pr-title" id="pr-title"></div>
+    <div class="pr-pager">
+      <button class="eos-btn eos-btn-sm" id="pr-prev" title="Previous page ([)">&lsaquo;</button>
+      <input type="number" class="pr-page-input" id="pr-page" min="1" value="1" aria-label="Page number" title="Type a page number and press Enter">
+      <span class="pr-muted" id="pr-pages">/ –</span>
+      <button class="eos-btn eos-btn-sm" id="pr-next" title="Next page (])">&rsaquo;</button>
+    </div>
+    <div class="pr-zoom">
+      <button class="eos-btn eos-btn-sm" id="pr-zoom-out" title="Zoom out">&minus;</button>
+      <button class="eos-btn eos-btn-sm pr-zoom-label" id="pr-fit" title="Fit the page to the window width">–</button>
+      <button class="eos-btn eos-btn-sm" id="pr-zoom-in" title="Zoom in">+</button>
+    </div>
+    <button class="eos-btn eos-btn-sm" id="pr-theme" title="Switch page colours: light, sepia, dark">Light</button>
+    <button class="eos-btn eos-btn-sm" id="pr-nb-toggle" aria-pressed="false" title="Show or hide the notebook: every highlight and note in this PDF">Notebook</button>
+    <span class="pr-notes" id="pr-notes" hidden></span>
+    <button class="eos-btn eos-btn-sm" id="pr-full" title="Read full screen (Esc to leave)">&#x26F6;</button>
+    <button class="eos-btn eos-btn-sm btn-settings" id="pr-settings" title="Reader settings">&#9881;</button>
+  </div>
+
+  <div class="pr-body">
+    <aside class="pr-side" id="pr-side">
+      <div class="eos-tabs pr-tabs" role="tablist">
+        <button class="eos-tab active" data-tab="toc" title="The PDF's table of contents">Contents</button>
+        <button class="eos-tab" data-tab="thumbs" title="Small pictures of every page">Pages</button>
+        <button class="eos-tab" data-tab="find" title="Find words in this PDF">Search</button>
+      </div>
+      <div class="pr-pane pr-toc" data-pane="toc" id="pr-toc"></div>
+      <div class="pr-pane" data-pane="thumbs" id="pr-thumbs" hidden></div>
+      <div class="pr-pane" data-pane="find" id="pr-find" hidden>
+        <form class="pr-find-form" id="pr-find-form">
+          <input type="search" id="pr-find-q" placeholder="Find in this PDF…" aria-label="Find in this PDF" autocomplete="off">
+          <div class="pr-find-nav">
+            <button type="button" class="eos-btn eos-btn-sm" id="pr-find-prev" title="Previous match">&uarr;</button>
+            <button type="button" class="eos-btn eos-btn-sm" id="pr-find-next" title="Next match">&darr;</button>
+            <span class="pr-muted" id="pr-find-count" aria-live="polite"></span>
+          </div>
+        </form>
+      </div>
+    </aside>
+    <div class="pr-view" id="pr-view">
+      <div class="pr-container" id="pr-container" tabindex="0" aria-label="PDF pages">
+        <div class="pdfViewer" id="pr-viewer"></div>
+      </div>
+      <div class="pr-status" id="pr-status" aria-live="polite"></div>
+      <div class="pr-pop" id="pr-pop" role="toolbar" hidden></div>
+    </div>
+    <aside class="pr-nb" id="pr-nb" aria-label="Notebook">
+      <h2 class="pr-label" id="pr-nb-label">Notebook</h2>
+      <div id="pr-nb-list"></div>
+    </aside>
+  </div>
+</div>
+
+<script src="/static/eos.js"></script>
+<script src="/static/eos-components.js"></script>
+<script src="/pdf-reader/pages/annot-core.js"></script>
+<script src="/pdf-reader/pages/home-groups.js"></script>
+<script src="/pdf-reader/pages/pdf-reader.js"></script>
+</body>
+</html>

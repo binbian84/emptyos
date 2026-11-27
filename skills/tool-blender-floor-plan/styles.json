@@ -1,0 +1,40 @@
+{
+  "blockout": {
+    "label": "Blockout"
+  },
+  "colored-linework": {
+    "label": "Colored Linework",
+    "palette": {
+      "paper": {"shade": "F8F2E7", "light": "FFFDF7", "wash": "EFE2CB"},
+      "cool_wall": "B5C9CD",
+      "floor_joint": "B8906B",
+      "contact_ink": "899195",
+      "paper_contact_ink": "9294A1",
+      "paints": {
+        "Walls": ["DDC9AB", "4F5B62", 0.57],
+        "Floors": ["E7C590", "67564B", 0.72],
+        "oak": ["D1A785", "775745", 0.59],
+        "linen": ["E7D2B9", "705B4F", 0.52],
+        "blue": ["719FAB", "416B7B", 0.74],
+        "clay": ["D99E7B", "865B48", 0.68],
+        "green": ["88A98D", "567363", 0.69],
+        "stone": ["DACBB1", "7B6854", 0.49],
+        "brass": ["D9BA86", "7F6755", 0.58],
+        "Openings": ["8EB0A9", "466B6A", 0.65]
+      }
+    }
+  },
+  "manly-coastal": {
+    "label": "Manly Coastal",
+    "palette": {
+      "limewash": "F0E7D4",
+      "oak": "CDAA7C",
+      "linen": "EBDFC6",
+      "travertine": "E3CDA3",
+      "eucalyptus": "596C59",
+      "indigo": "426579",
+      "terracotta": "AA5D44",
+      "brass": "C09150"
+    }
+  }
+}

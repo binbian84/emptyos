@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Billing - EmptyOS</title>
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/eos-components.css">
+<style>
+* { margin:0; padding:0; box-sizing:border-box }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100dvh; padding:env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 80px) }
+.budget-bar { height:8px; border-radius:4px; background:var(--border); margin-top:8px; overflow:hidden }
+.budget-fill { height:100%; border-radius:4px }
+.cost-table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px }
+.cost-table th { text-align:left; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:var(--tracking-meta); padding:8px 8px; border-bottom:1px solid var(--border) }
+.cost-table td { padding:8px 8px; border-bottom:1px solid var(--border) }
+.cost-table .num { text-align:right; font-family:var(--mono); font-weight:600 }
+.daily-chart { display:flex; gap:2px; align-items:flex-end; height:60px; margin-top:8px }
+.daily-bar { flex:1; background:var(--accent); border-radius:4px 4px 0 0; min-width:4px; transition:height 0.3s; cursor:pointer; position:relative }
+.daily-bar:hover { opacity:0.8 }
+.daily-bar:hover::after { content:attr(data-tip); position:absolute; bottom:100%; left:50%; transform:translateX(-50%); background:var(--bg-card); border:1px solid var(--border); padding:2px 8px; border-radius:4px; font-size:10px; white-space:nowrap; z-index:1 }
+.over { color:var(--danger); font-weight:600 }
+.muted { color:var(--text-muted) }
+</style>
+</head>
+<body>
+<script src="/static/realtime.js"></script>
+<script src="/static/eos.js"></script>
+<script src="/static/eos-components.js"></script>
+<script>EOS.nav('billing');
+if(window.EOS&&EOS.registerActions){EOS.registerActions({},[],{description:"LLM + image generation cost tracking — daily tokens, spend, budget status.",quickActions:[{label:"Today cost",msg:"How much did I spend on AI today? Break it down by provider."},{label:"This week",msg:"Summarize this week's AI spending and trends."},{label:"Over budget?",msg:"Am I on track with my budget or likely to exceed it?"}]});}
+</script>
+
+<div class="page">
+  <div class="eos-header">
+    <h1>Billing</h1>
+    <button class="btn-settings" onclick="openAppSettings()" title="Settings">&#9881; Settings</button>
+  </div>
+  <div class="eos-hero" id="hero"></div>
+  <div id="budget-section" style="display:none">
+    <div class="eos-section-title">Daily Budget</div>
+    <div id="budget-bar"></div>
+  </div>
+  <div id="project-section">
+  <div class="eos-section-title" style="margin-top:16px">Cost by Project</div>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
+    <select id="proj-period" onchange="loadProjects()" aria-label="Period">
+      <option value="month">This month</option>
+      <option value="30">Last 30 days</option>
+      <option value="all">All time</option>
+    </select>
+    <button class="eos-btn-sm" id="proj-ingest-btn" onclick="ingestUsage()" title="Read coding-agent sessions on this machine that are new since the last read">Read new session usage</button>
+    <span id="proj-ingest-status" class="muted" role="status"></span>
+    <span id="proj-last-read" class="muted"></span>
+  </div>
+  <div style="overflow-x:auto"><table class="cost-table" id="project-table" style="min-width:640px"><tbody></tbody></table></div>
+  <div id="proj-notes" class="muted" style="font-size:12px;margin-top:4px"></div>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;margin-top:8px">
+    <label for="tag-session">Tag a session</label>
+    <input id="tag-session" placeholder="session id (8+ chars)" style="width:170px;padding:4px 6px"/>
+    <label for="tag-project">as project</label>
+    <input id="tag-project" placeholder="project or track" style="width:150px;padding:4px 6px"/>
+    <button class="eos-btn-sm" onclick="tagSession()" title="Count this session's usage under the project instead of its repo">Tag</button>
+  </div>
+  <div id="tag-list" style="font-size:13px;margin-top:4px"></div>
+  <details style="margin-top:8px;font-size:13px">
+    <summary>Model rates (USD per million tokens)</summary>
+    <div style="overflow-x:auto"><table class="cost-table" id="rates-table" style="min-width:560px"><tbody></tbody></table></div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">
+      <input id="rate-pattern" placeholder="model id" aria-label="Model id" style="width:150px;padding:4px 6px"/>
+      <input id="rate-in" type="number" min="0" step="0.01" placeholder="input" aria-label="Input rate" style="width:70px;padding:4px 6px"/>
+      <input id="rate-out" type="number" min="0" step="0.01" placeholder="output" aria-label="Output rate" style="width:70px;padding:4px 6px"/>
+      <input id="rate-cw5m" type="number" min="0" step="0.01" placeholder="write 5m" aria-label="Cache write 5 minute rate" style="width:70px;padding:4px 6px"/>
+      <input id="rate-cw1h" type="number" min="0" step="0.01" placeholder="write 1h" aria-label="Cache write 1 hour rate" style="width:70px;padding:4px 6px"/>
+      <input id="rate-cr" type="number" min="0" step="0.01" placeholder="read" aria-label="Cache read rate" style="width:70px;padding:4px 6px"/>
+      <button class="eos-btn-sm" onclick="saveRate()" title="Price a model that shows as unpriced, or override a list price">Set rate</button>
+    </div>
+    <div class="muted" style="font-size:12px;margin-top:4px">A rate prices that model id and its dated snapshots (an id ending -YYYYMMDD). A model with no rate shows as unpriced, never as $0.</div>
+  </details>
+  </div>
+  <div class="eos-section-title" style="margin-top:16px">Hard Cloud Spend Cap</div>
+  <div id="hard-limit-row" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px">
+    <span>Stop cloud calls after</span>
+    <span>$</span>
+    <input id="hard-limit-input" type="number" min="0" step="0.01" style="width:90px;padding:4px 6px"/>
+    <span>/ day</span>
+    <button class="eos-btn-sm" onclick="saveHardLimit()">Save</button>
+    <span id="hard-limit-status" style="opacity:.7"></span>
+  </div>
+  <div style="font-size:12px;opacity:.6;margin-top:4px">0 = no cap. Once today's cloud spend reaches the cap, cloud providers are refused pre-flight and calls fall through to local/human.</div>
+  <div class="eos-section-title" style="margin-top:16px">30-Day Cost Trend</div>
+  <div class="daily-chart" id="daily-chart"></div>
+  <div class="eos-section-title" style="margin-top:16px">By Provider</div>
+  <table class="cost-table" id="provider-table"><tbody></tbody></table>
+  <div class="eos-section-title" style="margin-top:16px">By App</div>
+  <table class="cost-table" id="app-table"><tbody></tbody></table>
+  <div class="eos-section-title" style="margin-top:16px">By Month</div>
+  <table class="cost-table" id="monthly-table"><tbody></tbody></table>
+  <div class="eos-section-title" style="margin-top:16px">Agent Traces</div>
+  <div id="traces-hint" style="font-size:12px;opacity:.6;display:none">Per-trace cost retention is off — flip <code>feature.trace-costs.enabled = true</code> under <code>[apps.billing]</code> in emptyos.toml (then restart) to keep per-call cost rows for each agent turn.</div>
+  <table class="cost-table" id="traces-table" style="display:none"><tbody></tbody></table>
+</div>
+
+<script>
+async function init() {
+  var today={},usage={},monthly={};
+  try{today=await EOS.api('/billing/api/today')}catch(e){}
+  try{usage=await EOS.api('/billing/api/usage?days=30')}catch(e){}
+  try{monthly=await EOS.api('/billing/api/monthly')}catch(e){}
+
+  var t=usage.total||{};
+  var savedCard=(today.saved_today>0)?
+    '<div class="eos-hero-card"><div class="eos-hero-label">Saved today</div><div class="eos-hero-val" style="color:var(--success)">$'+today.saved_today.toFixed(4)+'</div><div class="eos-hero-sub">running local vs. cloud rates</div></div>':'';
+  document.getElementById('hero').innerHTML=
+    '<div class="eos-hero-card"><div class="eos-hero-label">Today</div><div class="eos-hero-val">$'+(today.total_cost||0).toFixed(4)+'</div><div class="eos-hero-sub">'+(today.calls||0)+' calls, '+(today.images||0)+' images</div></div>'+
+    '<div class="eos-hero-card"><div class="eos-hero-label">30 Days</div><div class="eos-hero-val">$'+(t.total_cost||0).toFixed(4)+'</div><div class="eos-hero-sub">'+(t.calls||0)+' calls, '+(t.tokens||0).toLocaleString()+' tokens'+((t.cached_tokens||0)>0?', '+(t.cache_hit_pct||0)+'% cache hit':'')+'</div></div>'+
+    savedCard;
+
+  if(today.budget>0){
+    var bs=document.getElementById('budget-section');bs.style.display='block';
+    var pct=Math.min(100,Math.round((today.total_cost/today.budget)*100));
+    var color=pct>=100?'var(--danger)':pct>=80?'var(--warning)':'var(--success)';
+    document.getElementById('budget-bar').innerHTML=
+      '<div style="display:flex;justify-content:space-between;font-size:13px"><span>$'+(today.total_cost||0).toFixed(4)+' / $'+today.budget.toFixed(2)+'</span><span '+(pct>=100?'class="over"':'')+'>'+pct+'%</span></div>'+
+      '<div class="budget-bar"><div class="budget-fill" style="width:'+pct+'%;background:'+color+'"></div></div>';
+  }
+
+  var daily=usage.daily||[];
+  var maxCost=Math.max(0.0001,...daily.map(function(d){return d.cost}));
+  document.getElementById('daily-chart').innerHTML=daily.map(function(d){
+    var h=Math.max(2,Math.round(d.cost/maxCost*56));
+    return'<div class="daily-bar" style="height:'+h+'px" data-tip="'+d.date.slice(5)+': $'+d.cost.toFixed(4)+'"></div>';
+  }).join('');
+
+  var bp=usage.by_provider||{};
+  document.querySelector('#provider-table tbody').innerHTML=
+    '<tr><th>Provider</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr>'+
+    Object.entries(bp).map(function(e){return'<tr><td>'+esc(e[0])+'</td><td class="num">'+e[1].calls+'</td><td class="num">'+(e[1].tokens||0).toLocaleString()+'</td><td class="num">$'+(e[1].cost||0).toFixed(4)+'</td></tr>'}).join('');
+
+  var ba=usage.by_app||{};
+  document.querySelector('#app-table tbody').innerHTML=
+    '<tr><th>App</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr>'+
+    Object.entries(ba).slice(0,15).map(function(e){return'<tr><td>'+esc(e[0])+'</td><td class="num">'+e[1].calls+'</td><td class="num">'+(e[1].tokens||0).toLocaleString()+'</td><td class="num">$'+(e[1].cost||0).toFixed(4)+'</td></tr>'}).join('');
+
+  document.querySelector('#monthly-table tbody').innerHTML=
+    '<tr><th>Month</th><th>Calls</th><th>Tokens</th><th>Images</th><th>Cost</th></tr>'+
+    Object.entries(monthly).reverse().slice(0,6).map(function(e){return'<tr><td>'+e[0]+'</td><td class="num">'+e[1].calls+'</td><td class="num">'+(e[1].tokens||0).toLocaleString()+'</td><td class="num">'+(e[1].images||0)+'</td><td class="num">$'+(e[1].cost||0).toFixed(4)+'</td></tr>'}).join('');
+
+  loadHardLimit();
+  loadTraces();
+  loadProjects();
+}
+
+function _projectSince(){
+  var v=document.getElementById('proj-period').value, d=new Date();
+  if(v==='all')return '2000-01-01';
+  if(v==='30'){d.setDate(d.getDate()-29);}  // inclusive of today: 30 days
+  else{d.setDate(1);}
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function _usd(v){v=v||0;return (v>0&&v<0.005)?'<$0.01':'$'+v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
+function _tok(n){n=n||0;return n>=1e9?(n/1e9).toFixed(1)+'B':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(n);}
+// API-equivalent of a project whose tokens are all on models with no rate
+// is unknown, not $0.
+function _equiv(p){return (!p.api_equiv_usd&&p.unpriced_tokens)?'unpriced':_usd(p.api_equiv_usd);}
+var PROJECT_ROWS=25;
+// An operator-only route answers this in a user-posture edition: hide the
+// whole section rather than show controls that can only fail.
+function _refused(r){return r&&r.error==='not available in this edition';}
+
+async function loadProjects(){
+  var tbody=document.querySelector('#project-table tbody');
+  tbody.innerHTML='<tr><td id="proj-loading"></td></tr>';
+  EOS_UI.loading('proj-loading');
+  var r=await EOS.apiSafe('/billing/api/projects?since='+_projectSince());
+  if(_refused(r)){document.getElementById('project-section').style.display='none';return;}
+  if(!r||r.error){tbody.innerHTML='<tr><td>'+EOS_UI.errorState({message:(r&&r.error)||'Could not load project cost',onRetry:'loadProjects()'})+'</td></tr>';return;}
+  var rows=r.projects||[];
+  if(!rows.length){
+    tbody.innerHTML='<tr><td>'+EOS_UI.emptyState({message:'No usage recorded for this period yet. Read new session usage to count coding-agent sessions on this machine.',actionLabel:'Read new session usage',onAction:'ingestUsage()'})+'</td></tr>';
+  }else{
+    var head='<tr><th>Project</th><th>Sessions</th><th>Tokens</th><th>API-equiv</th><th>Fee share</th><th>Actual</th><th>Other</th><th>Total</th></tr>';
+    var body=rows.slice(0,PROJECT_ROWS).map(function(p){
+      var flags=[];
+      if(p.unpriced_tokens)flags.push(_tok(p.unpriced_tokens)+' tokens on models with no rate');
+      if(p.other_credits_unpriced)flags.push(p.other_credits_unpriced.toLocaleString()+' credits, no credit price set');
+      if(p.unknown_entries)flags.push(p.unknown_entries+' ledger entries with no credit figure');
+      if(p.undated_entries)flags.push(p.undated_entries+' undated ledger entries left out');
+      return '<tr><td>'+esc(p.project)+(flags.length?'<div style="font-size:11px;color:var(--warning)">'+esc(flags.join(' · '))+'</div>':'')+'</td>'+
+        '<td class="num">'+(p.sessions||0)+'</td>'+
+        '<td class="num">'+_tok((p.in_tok||0)+(p.out_tok||0)+(p.cache_tok||0))+'</td>'+
+        '<td class="num">'+_equiv(p)+'</td>'+
+        '<td class="num">'+_usd(p.fee_share_usd)+'</td>'+
+        '<td class="num">'+_usd(p.actual_usd)+'</td>'+
+        '<td class="num">'+_usd(p.other_usd)+'</td>'+
+        '<td class="num">'+_usd(p.total_usd)+'</td></tr>';
+    }).join('');
+    var more=rows.length>PROJECT_ROWS?'<tr><td colspan="8" class="muted">'+(rows.length-PROJECT_ROWS)+' more projects, included in the total below</td></tr>':'';
+    var t=r.totals||{};
+    var total='<tr><th>Total</th><th></th><th></th><th class="num">'+_usd(t.api_equiv_usd)+'</th><th class="num">'+_usd(t.fee_share_usd)+'</th><th class="num">'+_usd(t.actual_usd)+'</th><th class="num">'+_usd(t.other_usd)+'</th><th class="num">'+_usd(t.total_usd)+'</th></tr>';
+    tbody.innerHTML=head+body+more+total;
+  }
+  var fees=r.plan_fees||{}, names=Object.keys(fees);
+  var notes=['Sorted by API-equiv + other. API-equiv is what the tokens would cost at list API prices; models with no rate are shown as unpriced and left out of it. Total = money: actual spend + plan fee share + other.'];
+  notes.push(names.length?('Plan fees: '+names.map(function(k){return k+' '+_usd(fees[k])+'/month';}).join(', ')+'; a period carries its share of each month.'):'No plan fees set: fee share is $0 until you set them in Settings.');
+  var missing=Object.keys(r.sources||{}).filter(function(k){return !r.sources[k];});
+  if(missing.length)notes.push('Not found on this machine: '+missing.join(', ')+'.');
+  var undated=r.ledger_undated||{}, undatedNames=Object.keys(undated);
+  if(undatedNames.length)notes.push('Ledger entries with no date, so in no period: '+undatedNames.map(function(k){return k+' '+undated[k];}).join(', ')+'.');
+  if((r.ledger_unread||[]).length)notes.push('Ledgers with no per-row charge table, not counted: '+r.ledger_unread.join(', ')+'.');
+  document.getElementById('proj-notes').textContent=notes.join(' ');
+  var st=r.ingest;
+  document.getElementById('proj-last-read').textContent=st&&st.finished?('last read '+st.finished.slice(0,16).replace('T',' ')+' UTC'):'';
+  loadTags();
+  loadRates();
+}
+
+async function ingestUsage(){
+  var btn=document.getElementById('proj-ingest-btn'), status=document.getElementById('proj-ingest-status');
+  btn.disabled=true; status.textContent='reading sessions…';
+  // Remember the run before ours, so a stale finished status is not read as ours.
+  var before=await EOS.apiSafe('/billing/api/usage/ingest');
+  var prevStarted=before&&before.status&&before.status.started;
+  var r=await EOS.apiSafe('/billing/api/usage/ingest',{method:'POST'});
+  if(!r||r.error){status.textContent='failed: '+((r&&r.error)||'unknown error');btn.disabled=false;return;}
+  var finished=false;
+  for(var i=0;i<600;i++){
+    await new Promise(function(res){setTimeout(res,1000);});
+    var s=await EOS.apiSafe('/billing/api/usage/ingest');
+    if(!s||s.error){status.textContent='lost contact while reading: '+((s&&s.error)||'no answer');break;}
+    var cur=s.status;
+    var ours=cur&&(cur.started!==prevStarted||r.already_running);
+    if(ours&&!cur.running){
+      var errs=cur.errors||[];
+      status.textContent='updated '+(cur.records||0).toLocaleString()+' usage records'+
+        (cur.done?'':' (not every file finished, read again)')+
+        (errs.length?(' · '+errs.length+' errors, last: '+errs[errs.length-1]):'');
+      finished=true;
+      break;
+    }
+    if(ours)status.textContent='reading sessions… '+Math.round((cur.bytes||0)/1048576)+' MB';
+  }
+  if(!finished&&status.textContent.indexOf('lost contact')<0)status.textContent='still reading after 10 minutes; figures below may be short';
+  btn.disabled=false;
+  loadProjects();
+}
+
+async function tagSession(){
+  var session=document.getElementById('tag-session').value.trim(), project=document.getElementById('tag-project').value.trim();
+  var r=await EOS.apiSafe('/billing/api/sessions/tag',{method:'POST',body:JSON.stringify({session:session,project:project})});
+  if(!r||!r.ok){EOS.toast((r&&r.error)||'Tag failed','error');return;}
+  EOS.toast('Tagged '+r.session+' as '+r.project);
+  loadProjects();
+}
+
+async function loadTags(){
+  var el=document.getElementById('tag-list');
+  var r=await EOS.apiSafe('/billing/api/sessions/tags');
+  var tags=(r&&r.tags)||[];
+  if(!tags.length){el.innerHTML='';return;}
+  el.innerHTML='<span class="muted">Tagged: </span>'+tags.slice(0,12).map(function(t){
+    return '<span class="eos-badge" style="margin-right:4px">'+esc(t.session.slice(0,8))+' → '+esc(t.project)+
+      ' <button class="eos-btn-sm eos-btn-ghost" title="Remove this tag; the session counts under its repo again" aria-label="Remove tag '+escAttr(t.session.slice(0,8))+'" onclick="untagSession('+EOS_UI.jsArg(t.session)+')">×</button></span>';
+  }).join('')+(tags.length>12?'<span class="muted"> and '+(tags.length-12)+' more</span>':'');
+}
+
+async function untagSession(session){
+  var r=await EOS.apiSafe('/billing/api/sessions/untag',{method:'POST',body:JSON.stringify({session:session})});
+  if(!r||!r.ok){EOS.toast((r&&r.error)||'Untag failed','error');return;}
+  EOS.toast('Removed tag '+session.slice(0,8));
+  loadProjects();
+}
+
+async function loadRates(){
+  var r=await EOS.apiSafe('/billing/api/model-rates');
+  var tbody=document.querySelector('#rates-table tbody');
+  if(!r||r.error){tbody.innerHTML='<tr><td>'+EOS_UI.errorState({message:(r&&r.error)||'Could not load rates'})+'</td></tr>';return;}
+  var over=r.overridden||[];
+  tbody.innerHTML='<tr><th>Model id</th><th>Input</th><th>Output</th><th>Write 5m</th><th>Write 1h</th><th>Read</th><th></th></tr>'+
+    Object.keys(r.rates||{}).map(function(k){
+      var v=r.rates[k], set=over.indexOf(k)>=0;
+      return '<tr><td>'+esc(k)+(set?' <span class="eos-badge">set here</span>':'')+'</td>'+
+        v.map(function(x){return '<td class="num">'+x+'</td>';}).join('')+
+        '<td>'+(set?'<button class="eos-btn-sm eos-btn-ghost" title="Go back to the list price, or to unpriced" onclick="clearRate('+EOS_UI.jsArg(k)+')">Clear</button>':'')+'</td></tr>';
+    }).join('');
+}
+
+async function saveRate(){
+  var pattern=document.getElementById('rate-pattern').value.trim();
+  var ids=['rate-in','rate-out','rate-cw5m','rate-cw1h','rate-cr'];
+  var vals=ids.map(function(id){var v=document.getElementById(id).value.trim();return v===''?null:Number(v);});
+  if(!pattern||vals.some(function(v){return v===null||!isFinite(v)||v<0;})){EOS.toast('Enter a model prefix and all five rates (0 or more)','error');return;}
+  var body={};body[pattern]=vals;
+  var r=await EOS.apiSafe('/billing/api/model-rates',{method:'POST',body:JSON.stringify(body)});
+  if(!r||!r.ok){EOS.toast((r&&r.error)||'Save failed','error');return;}
+  EOS.toast('Rate set for '+pattern);
+  loadProjects();
+}
+
+async function clearRate(pattern){
+  var body={};body[pattern]=null;
+  var r=await EOS.apiSafe('/billing/api/model-rates',{method:'POST',body:JSON.stringify(body)});
+  if(!r||!r.ok){EOS.toast((r&&r.error)||'Clear failed','error');return;}
+  loadProjects();
+}
+
+async function loadTraces(){
+  var d={};
+  try{d=await EOS.api('/billing/api/traces?limit=15')}catch(e){return;}
+  var traces=d.traces||[];
+  if(!traces.length){
+    if(!d.enabled)document.getElementById('traces-hint').style.display='block';
+    return;
+  }
+  var tbl=document.getElementById('traces-table');
+  tbl.style.display='table';
+  tbl.querySelector('tbody').innerHTML=
+    '<tr><th>Trace</th><th>Calls</th><th>Tokens</th><th>LLM ms</th><th>Cost</th><th>Last</th></tr>'+
+    traces.map(function(t){
+      return'<tr style="cursor:pointer" onclick="showTrace('+escAttr(JSON.stringify(t.trace_id))+')">'+
+        '<td style="font-family:var(--mono)">'+esc(t.trace_id)+'</td>'+
+        '<td class="num">'+(t.calls||0)+'</td>'+
+        '<td class="num">'+(t.tokens||0).toLocaleString()+'</td>'+
+        '<td class="num">'+(t.llm_ms||0).toLocaleString()+'</td>'+
+        '<td class="num">$'+(t.cost||0).toFixed(4)+'</td>'+
+        '<td>'+esc((t.last_ts||'').slice(5,16).replace('T',' '))+'</td></tr>';
+    }).join('');
+}
+
+async function showTrace(traceId){
+  var d={};
+  try{d=await EOS.api('/billing/api/trace/'+encodeURIComponent(traceId))}catch(e){return;}
+  var calls=d.calls||[],tot=d.totals||{};
+  var body='<table class="cost-table"><tbody>'+
+    '<tr><th>Time</th><th>App</th><th>Provider</th><th>Tokens</th><th>ms</th><th>Cost</th></tr>'+
+    calls.map(function(c){
+      return'<tr><td style="font-family:var(--mono)">'+esc((c.ts||'').slice(11,19))+'</td>'+
+        '<td>'+esc(c.app)+'</td><td>'+esc(c.provider)+'</td>'+
+        '<td class="num">'+((c.prompt_tokens||0)+(c.completion_tokens||0)).toLocaleString()+'</td>'+
+        '<td class="num">'+(c.latency_ms||0).toLocaleString()+'</td>'+
+        '<td class="num">$'+(c.cost||0).toFixed(4)+'</td></tr>';
+    }).join('')+
+    '</tbody></table>'+
+    '<div style="font-size:12px;opacity:.7;margin-top:8px">'+(tot.calls||0)+' calls · '+
+    (tot.tokens||0).toLocaleString()+' tokens · '+(tot.llm_ms||0).toLocaleString()+' ms LLM · $'+
+    (tot.cost||0).toFixed(4)+'</div>';
+  EOS_UI.modal({title:esc(traceId), body:body});
+}
+
+async function loadHardLimit(){
+  try{
+    var h=await EOS.api('/billing/api/hard-limit');
+    document.getElementById('hard-limit-input').value=(h.daily_hard_limit||0)?h.daily_hard_limit:'';
+    renderHardLimitStatus(h.daily_hard_limit||0, h.today_spent||0, h.cap_unconfirmed);
+  }catch(e){}
+}
+function renderHardLimitStatus(limit, spent, unconfirmed){
+  var el=document.getElementById('hard-limit-status');
+  if(unconfirmed){el.textContent='paid cloud calls blocked — saved settings were lost; set the cap again and Save';el.style.color='var(--danger)';return;}
+  if(!limit||limit<=0){el.textContent='no cap';el.style.color='';return;}
+  if(spent>=limit){el.textContent='cloud blocked — $'+spent.toFixed(4)+' spent';el.style.color='var(--danger)';}
+  else{el.textContent='$'+spent.toFixed(4)+' spent today';el.style.color='var(--success)';}
+}
+async function saveHardLimit(){
+  var v=parseFloat(document.getElementById('hard-limit-input').value)||0;
+  try{
+    var r=await EOS.api('/billing/api/hard-limit',{method:'POST',body:JSON.stringify({daily_hard_limit:v})});
+    if(window.EOS&&EOS.toast)EOS.toast(v>0?('Cap set: $'+v.toFixed(2)+'/day'):'Cap cleared');
+    loadHardLimit();
+  }catch(e){if(window.EOS&&EOS.toast)EOS.toast('Save failed','error');}
+}
+// --- App Settings slide-out (shared helper) ---
+var _appSettings = EOS_UI.settingsPanel({
+    id: 'app-settings-panel',
+    title: 'Billing Settings',
+    app: 'billing',
+});
+function openAppSettings() { _appSettings.open(); }
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Settings - EmptyOS</title>
+<script>try{var _t=localStorage.getItem('eos-theme')||'eos';if(!/^[a-z][a-z0-9-]{0,31}$/.test(_t))_t='eos';document.documentElement.classList.add('theme-'+_t);}catch(e){document.documentElement.classList.add('theme-eos');}</script>
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/eos-components.css">
+<style>
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100dvh; padding:env(safe-area-inset-top) 16px 100px }
+
+.sys-info { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; margin-bottom:24px }
+.sys-card { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:12px; text-align:center; animation:cardIn 0.3s ease both }
+.sys-val { font-size:18px; font-weight:700; color:var(--text-heading) }
+.sys-label { font-size:10px; color:var(--text-muted); margin-top:2px }
+
+.section { margin-bottom:24px }
+.section-hdr { display:flex; align-items:center; gap:8px; margin-bottom:12px }
+.section-icon { font-size:18px }
+.section-name { font-size:15px; font-weight:600; color:var(--text-heading) }
+
+.setting-group { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; overflow:hidden }
+.setting-row { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--border) }
+.setting-row:last-child { border-bottom:none }
+.setting-label { font-size:14px; color:var(--text) }
+.setting-key { font-size:10px; color:var(--text-muted); font-family:var(--mono); margin-top:2px }
+
+/* Controls */
+.s-select { padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font-size:13px; min-width:120px; text-align:right }
+.s-input { padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font-size:13px; width:120px; text-align:right; font-family:var(--mono) }
+.s-input:focus,.s-select:focus { outline:none; border-color:var(--accent) }
+
+/* Each preview uses its own theme tokens before the theme is applied. */
+.setting-row.theme-setting-row { display:block; padding:var(--space-4); }
+.theme-setting-row > div:first-child { margin-bottom:var(--space-4); }
+.theme-setting-row .setting-key { display:none; }
+.theme-picker { display:grid; gap:var(--space-5); }
+.theme-collection + .theme-collection { border-top:1px solid var(--border); padding-top:var(--space-4); }
+.theme-collection-name { margin:0 0 var(--space-3); color:var(--text-heading); font-size:var(--fs-body); font-weight:var(--fw-label); }
+.theme-collection-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-3); }
+.theme-choice {
+    appearance:none; display:flex; flex-direction:column; gap:var(--space-2); min-width:0;
+    padding:var(--space-3); border:1px solid var(--border-strong); border-radius:var(--radius-lg);
+    background:var(--bg); color:var(--text); font:inherit; text-align:left; cursor:pointer;
+}
+.theme-choice:hover, .theme-choice[aria-pressed="true"] { border-color:var(--accent); }
+.theme-choice[aria-pressed="true"] { box-shadow:inset 0 0 0 1px var(--accent); }
+.theme-choice:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.theme-choice-preview {
+    display:flex; align-items:center; gap:var(--space-2); width:100%; height:64px;
+    box-sizing:border-box; padding:var(--space-2); border:1px solid var(--border);
+    border-radius:var(--radius); background:var(--bg-card);
+}
+.theme-choice-preview > img { width:46%; height:100%; flex:none; object-fit:cover; object-position:50% 54%; border-radius:var(--radius-sm); }
+.theme-choice-preview-icon { display:block; width:32px; height:32px; flex-shrink:0; }
+.theme-choice-sample { display:grid; flex:1; min-width:0; gap:var(--space-1); }
+.theme-choice-sample::before, .theme-choice-sample::after { content:""; display:block; height:4px; border-radius:var(--radius-pill); }
+.theme-choice-sample::before { width:68%; background:var(--accent); }
+.theme-choice-sample::after { width:90%; background:var(--text-muted); opacity:.52; }
+.theme-choice-top { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-1); width:100%; }
+.theme-choice-name { color:var(--text-heading); font-size:var(--fs-body); font-weight:var(--fw-label); overflow-wrap:anywhere; }
+.theme-choice-check { color:var(--accent); visibility:hidden; }
+.theme-choice[aria-pressed="true"] .theme-choice-check { visibility:visible; }
+.theme-choice-description { font-size:var(--fs-small); line-height:var(--lh-ui); }
+@media (max-width:640px) {
+    .theme-collection-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); }
+    .theme-choice-preview > img { width:100%; }
+    .theme-choice-preview > img + .theme-choice-sample { display:none; }
+}
+@media (max-width:350px) { .theme-collection-grid { grid-template-columns:1fr; } }
+
+/* Toggle switch */
+.toggle { position:relative; width:44px; height:24px; cursor:pointer }
+.toggle input { display:none }
+.toggle-track { position:absolute; inset:0; background:var(--border); border-radius:14px; transition:background 0.2s }
+.toggle input:checked + .toggle-track { background:var(--accent) }
+.toggle-thumb { position:absolute; top:2px; left:2px; width:20px; height:20px; background:#fff; border-radius:50%; transition:transform 0.2s; box-shadow:0 1px 3px rgba(0,0,0,0.2) }
+.toggle input:checked ~ .toggle-thumb { transform:translateX(20px) }
+
+/* Save indicator */
+.saved { position:fixed; bottom:20px; left:50%; transform:translateX(-50%) translateY(60px); padding:8px 24px; border-radius:8px; background:color-mix(in srgb, var(--success) 15%, var(--bg-card)); color:var(--success); border:1px solid color-mix(in srgb, var(--success) 40%, transparent); font-size:14px; font-weight:500; transition:transform 0.3s; z-index:50 }
+.saved.show { transform:translateX(-50%) translateY(0) }
+
+.eos-tabs { margin-bottom:16px }
+
+/* Restart-required banner (shown after changes that need a daemon restart) */
+.restart-banner { display:none; padding:12px 16px; margin-top:12px; border-radius:8px;
+    background:color-mix(in srgb, var(--amber) 12%, transparent); border:1px solid color-mix(in srgb, var(--amber) 40%, transparent);
+    color:var(--text); font-size:13px; line-height:1.5 }
+.restart-banner.show { display:block; animation:cardIn 0.3s ease both }
+.restart-banner strong { color:var(--warning); font-weight:600 }
+.restart-banner code { background:rgba(0,0,0,0.25); padding:2px 8px; border-radius:4px;
+    font-family:var(--mono,monospace); font-size:12px }
+.restart-banner .rb-hint { display:block; margin-top:4px; color:var(--text-muted); font-size:11px }
+
+/* Search bar */
+.settings-search { position:relative; margin-bottom:12px }
+.settings-search input { width:100%; box-sizing:border-box; padding:12px 48px 12px 16px; background:var(--bg-card); border:1px solid var(--border); border-radius:8px; color:var(--text); font-size:14px; font-family:inherit }
+.settings-search input:focus { outline:none; border-color:var(--accent) }
+.settings-search-count { position:absolute; right:14px; top:50%; transform:translateY(-50%); font-size:11px; color:var(--text-muted); pointer-events:none }
+.section.hidden-by-search { display:none }
+.section.deep-target { outline:2px solid var(--accent); outline-offset:6px; border-radius:8px }
+.setting-row.hidden-by-search { display:none }
+
+/* Shortcuts table */
+.shortcut-table { width:100%; border-collapse:collapse }
+.shortcut-table th { text-align:left; font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; padding:8px 16px; border-bottom:1px solid var(--border) }
+.shortcut-table td { padding:8px 16px; font-size:14px; color:var(--text-secondary); border-bottom:1px solid color-mix(in srgb,var(--border) 50%,transparent) }
+.shortcut-table tr:last-child td { border-bottom:none }
+.shortcut-table td:first-child { white-space:nowrap; color:var(--text) }
+kbd { display:inline-block; padding:2px 8px; border-radius:4px; background:var(--border); border:1px solid color-mix(in srgb,var(--text-muted) 20%,var(--border)); font-family:var(--mono,monospace); font-size:11px; color:var(--text); min-width:18px; text-align:center }
+.s-tiny-btn { padding:4px 12px; border:1px solid var(--border); border-radius:6px; background:none; color:var(--text-muted); cursor:pointer; font-size:11px }
+.s-tiny-btn:hover { border-color:var(--accent); color:var(--accent) }
+</style>
+</head>
+<body>
+<script src="/static/realtime.js"></script>
+<script src="/static/eos.js"></script>
+<script src="/static/eos-components.js"></script>
+<script>EOS.nav('settings');
+if(window.EOS&&EOS.registerActions){EOS.registerActions({},[],{description:"System configuration — theme, providers, keyboard shortcuts, app defaults.",quickActions:[{label:"Find setting",msg:"Help me find a setting. Ask me what I want to change."},{label:"Explain options",msg:"Explain the setting I am hovering or the active section in plain language."},{label:"Optimize",msg:"Suggest settings I might want to change based on my usage patterns."}]});}
+</script>
+
+<div id="saved" class="saved">Saved</div>
+
+<div class="page">
+    <div class="eos-header"><h1>Settings</h1></div>
+
+    <!-- System info -->
+    <div class="sys-info" id="sys-info"></div>
+
+    <!-- Search -->
+    <div class="settings-search">
+        <input id="settings-search-input" type="search" placeholder="Search settings…" autocomplete="off">
+        <span id="settings-search-count" class="settings-search-count"></span>
+    </div>
+
+    <div class="eos-tabs">
+        <div class="eos-tab active" onclick="switchTab('preferences')">Preferences</div>
+        <div class="eos-tab" onclick="switchTab('apps')">Apps</div>
+        <div class="eos-tab" onclick="switchTab('shortcuts')">Shortcuts</div>
+        <div class="eos-tab" onclick="switchTab('system')">System</div>
+        <div class="eos-tab" onclick="switchTab('autopilot')">Autopilot</div>
+        <div class="eos-tab" id="tab-btn-demo" onclick="switchTab('demo')" style="display:none">Demo</div>
+    </div>
+
+    <div class="eos-tab-content active" id="tab-preferences">
+        <div id="preferences-content"></div>
+    </div>
+
+    <div class="eos-tab-content" id="tab-apps">
+        <div id="apps-content"></div>
+    </div>
+
+    <div class="eos-tab-content" id="tab-shortcuts">
+        <div id="shortcuts-content"></div>
+    </div>
+
+    <div class="eos-tab-content" id="tab-system">
+        <div id="system-content"></div>
+    </div>
+
+    <div class="eos-tab-content" id="tab-autopilot">
+        <div id="autopilot-content"></div>
+    </div>
+
+    <div class="eos-tab-content" id="tab-demo">
+        <div id="demo-content"></div>
+    </div>
+</div>
+
+<dialog id="gallery-source-dialog" style="border:1px solid var(--border);border-radius:12px;background:var(--bg-card);color:var(--text);width:min(440px,calc(100vw - 32px))">
+    <form id="gallery-source-form"><h2 id="gallery-source-title">Connect folder</h2>
+        <label>Name<input class="s-input" id="gallery-source-name" maxlength="100" required></label>
+        <label>Type<select class="s-select" id="gallery-source-kind"><option value="photos">Photos</option><option value="videos">Videos</option><option value="both">Photos and Videos</option></select></label>
+        <label>Absolute folder path<input class="s-input" id="gallery-source-path" required></label>
+        <p id="gallery-source-error" role="alert" style="color:var(--red)"></p>
+        <button type="button" class="eos-btn" onclick="document.getElementById('gallery-source-dialog').close()">Cancel</button>
+        <button type="submit" class="eos-btn">Save</button>
+    </form>
+</dialog>
+
+<script>
+var currentValues = {};
+var gallerySources = [];
+var galleryEditing = -1;
+
+function renderGalleryConnections(value) {
+    try { gallerySources = typeof value === 'string' ? JSON.parse(value) : (value || []); }
+    catch (e) { gallerySources = []; return '<div id="gallery-source-list"><span role="alert">Saved connections need repair: ' + esc(e.message) + '</span> <button class="eos-btn eos-btn-sm" type="button" onclick="repairGallerySources()">Reset connections</button></div>'; }
+    if (!Array.isArray(gallerySources)) { gallerySources = []; return '<div id="gallery-source-list"><span role="alert">Saved connections need repair.</span> <button class="eos-btn eos-btn-sm" type="button" onclick="repairGallerySources()">Reset connections</button></div>'; }
+    return '<div id="gallery-source-list" style="width:100%">' +
+        gallerySources.map(function(c, i) {
+            return '<div style="padding:8px 0;border-bottom:1px solid var(--border)"><strong>' + esc(c.name || '') + '</strong> · ' + esc(c.kind || '') +
+                ' <span class="setting-key" data-gallery-status="' + i + '">Checking…</span>' +
+                '<div class="setting-key" style="overflow-wrap:anywhere">' + esc(c.path || '') + '</div>' +
+                '<button class="eos-btn eos-btn-sm" type="button" onclick="editGallerySource(' + i + ')">Edit</button> ' +
+                '<button class="eos-btn eos-btn-sm" type="button" onclick="disconnectGallerySource(' + i + ')">Disconnect</button></div>';
+        }).join('') +
+        '<button class="eos-btn eos-btn-sm" type="button" style="margin-top:10px" onclick="editGallerySource(-1)">Connect folder</button> ' +
+        '<button class="eos-btn eos-btn-sm" type="button" style="margin-top:10px" onclick="clearGalleryCache()">Clear preview cache</button>' +
+        '<div class="setting-key" id="gallery-cache-status">Checking catalogue…</div>' +
+        '<div class="setting-key">Originals stay in their folders. Gallery catalogues locally available media.</div></div>';
+}
+
+async function refreshGalleryConnectionStatus() {
+    if (!document.getElementById('gallery-source-list')) return;
+    try {
+        var pair = await Promise.all([
+            EOS.api('/media-gallery/api/connections'), EOS.api('/media-gallery/api/progress')
+        ]);
+        var connections = pair[0].connections || [], progress = pair[1];
+        var byId = Object.fromEntries((progress.sources || []).map(function(s){return [s.id,s]}));
+        connections.forEach(function(c,i){
+            var el = document.querySelector('[data-gallery-status="' + i + '"]');
+            if (!el) return;
+            var row = byId[c.source_id] || {};
+            el.textContent = c.status + ' · ' + (row.items || 0) + ' items' +
+                (row.pending_directories ? ' · ' + row.pending_directories + ' folders queued' : '') +
+                (row.skipped ? ' · ' + row.skipped + ' skipped' : '');
+        });
+        var cache = document.getElementById('gallery-cache-status');
+        if (cache) cache.textContent = (progress.complete ? 'Catalogue complete' : 'Catalogue incomplete') +
+            ' · preview cache ' + ((progress.cache_bytes || 0) / 1024 / 1024).toFixed(1) + ' MiB of 5 GiB';
+    } catch(e) {
+        var cache = document.getElementById('gallery-cache-status');
+        if (cache) cache.textContent = 'Gallery status unavailable';
+    }
+}
+
+function editGallerySource(index) {
+    galleryEditing = index;
+    var c = index < 0 ? {name:'',kind:'photos',path:''} : gallerySources[index];
+    document.getElementById('gallery-source-title').textContent = index < 0 ? 'Connect folder' : 'Edit connection';
+    document.getElementById('gallery-source-name').value = c.name;
+    document.getElementById('gallery-source-kind').value = c.kind;
+    document.getElementById('gallery-source-path').value = c.path;
+    document.getElementById('gallery-source-error').textContent = '';
+    document.getElementById('gallery-source-dialog').showModal();
+}
+
+async function saveGallerySources(next) {
+    var response = await fetch('/media-gallery/api/connections', {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({connections:next})});
+    var result = await response.json();
+    if (!response.ok || result.error) throw new Error(result.error || 'Unable to save Gallery connections');
+    currentValues['media-gallery.connections'] = JSON.stringify(result.connections);
+    document.getElementById('gallery-source-list').outerHTML = renderGalleryConnections(result.connections);
+    refreshGalleryConnectionStatus();
+    showSaved();
+}
+
+async function disconnectGallerySource(index) {
+    try { await saveGallerySources(gallerySources.filter(function(_, i) { return i !== index; })); }
+    catch (e) { EOS_UI.toast(e.message, false); }
+}
+
+async function repairGallerySources() {
+    try { await saveGallerySources([]); }
+    catch (e) { EOS_UI.toast(e.message, false); }
+}
+
+async function clearGalleryCache() {
+    try {
+        var response = await fetch('/media-gallery/api/catalog/control', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'clear-cache'})});
+        var result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.detail || 'Unable to clear cache');
+        EOS_UI.toast('Preview cache cleared');
+    } catch (e) { EOS_UI.toast(e.message, false); }
+}
+
+document.getElementById('gallery-source-form').addEventListener('submit', async function(event) {
+    event.preventDefault();
+    var item = {name:document.getElementById('gallery-source-name').value,kind:document.getElementById('gallery-source-kind').value,path:document.getElementById('gallery-source-path').value};
+    var next = gallerySources.slice();
+    if (galleryEditing < 0) next.push(item); else next[galleryEditing] = item;
+    try { await saveGallerySources(next); document.getElementById('gallery-source-dialog').close(); }
+    catch (e) { document.getElementById('gallery-source-error').textContent = e.message; }
+});
+
+function switchTab(name) {
+    var tabs = ['preferences','apps','shortcuts','system','autopilot','demo'];
+    tabs.forEach(function(t, i) {
+        var el = document.querySelectorAll('.eos-tab')[i];
+        if (el) el.classList.toggle('active', t === name);
+    });
+    document.querySelectorAll('.eos-tab-content').forEach(function(t) { t.classList.remove('active'); });
+    document.getElementById('tab-' + name).classList.add('active');
+    if (name === 'shortcuts' && !shortcutsRendered) loadShortcutsTab();
+    if (name === 'autopilot') loadAutopilotTab();
+    if (name === 'demo') loadDemoTab();
+    // Re-apply the current search filter so it targets the newly visible tab.
+    filterSettings();
+}
+
+// --- Demo tab (BYOK) ---
+// Only visible on demo deployments. Lets visitors paste their own
+// OpenAI/Anthropic key — stored in localStorage, sent as
+// X-User-{Provider}-Key on every request, never persisted server-side.
+async function detectDemoMode() {
+    try {
+        var data = await EOS.api('/api/health');
+        // demo_enabled is exposed in the boot banner; we infer from the
+        // app name as a fallback (config-driven on most demo instances).
+        var name = (data.name || '').toLowerCase();
+        return name.indexOf('demo') >= 0;
+    } catch (e) { return false; }
+}
+
+function loadDemoTab() {
+    var el = document.getElementById('demo-content');
+    if (!el || el.dataset.loaded === '1') return;
+    el.dataset.loaded = '1';
+    var openaiKey = (window.EOS && EOS.byok) ? EOS.byok.get('openai') : '';
+    var anthropicKey = (window.EOS && EOS.byok) ? EOS.byok.get('anthropic') : '';
+    el.innerHTML =
+        '<div class="section"><div class="section-hdr"><span class="section-icon">&#128273;</span><span class="section-name">Bring Your Own Key (BYOK)</span></div>' +
+        '<div class="setting-group" style="padding:14px">' +
+            '<p style="margin:0 0 10px;font-size:13px;color:var(--text-muted)">' +
+                'The demo runs on a small CPU-only VPS with a tiny local model — fast enough to prove things work, not enough for impressive output. ' +
+                'Paste your own OpenAI or Anthropic key to switch to gpt-4o-mini / claude-haiku-class quality. ' +
+                'Your key is stored only in your browser (localStorage). It is sent as an HTTP header on every AI-using request and never persisted on the server. Other visitors never see it.' +
+            '</p>' +
+            '<div style="display:flex;flex-direction:column;gap:10px">' +
+                '<label style="font-size:12px;color:var(--text-muted)">OpenAI API key</label>' +
+                '<div style="display:flex;gap:8px">' +
+                    '<input type="password" id="byok-openai" placeholder="sk-..." value="' + escAttr(openaiKey) + '" style="flex:1;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px" autocomplete="off">' +
+                    '<button class="eos-btn" onclick="saveByok(\'openai\')">Save</button>' +
+                    '<button class="eos-btn" style="background:transparent;color:var(--text-muted)" onclick="clearByok(\'openai\')">Clear</button>' +
+                '</div>' +
+                '<label style="font-size:12px;color:var(--text-muted);margin-top:6px">Anthropic API key (optional)</label>' +
+                '<div style="display:flex;gap:8px">' +
+                    '<input type="password" id="byok-anthropic" placeholder="sk-ant-..." value="' + escAttr(anthropicKey) + '" style="flex:1;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px" autocomplete="off">' +
+                    '<button class="eos-btn" onclick="saveByok(\'anthropic\')">Save</button>' +
+                    '<button class="eos-btn" style="background:transparent;color:var(--text-muted)" onclick="clearByok(\'anthropic\')">Clear</button>' +
+                '</div>' +
+            '</div>' +
+            '<p style="margin:14px 0 0;font-size:11px;color:var(--text-muted)">' +
+                '<strong>Where to get a key:</strong> ' +
+                '<a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI</a>' +
+                ' &middot; ' +
+                '<a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic</a>' +
+            '</p>' +
+        '</div></div>';
+}
+
+function esc(s) {
+    if (s == null) return '';
+    return String(s).replace(/[&<>"']/g, function(c){
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+}
+
+function saveByok(provider) {
+    if (!window.EOS || !EOS.byok) return;
+    var input = document.getElementById('byok-' + provider);
+    if (!input) return;
+    EOS.byok.set(provider, input.value.trim());
+    showSaved();
+}
+
+function clearByok(provider) {
+    if (!window.EOS || !EOS.byok) return;
+    EOS.byok.set(provider, '');
+    var input = document.getElementById('byok-' + provider);
+    if (input) input.value = '';
+    showSaved();
+}
+
+function showSaved() {
+    var el = document.getElementById('saved');
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(function() { el.classList.remove('show'); }, 1500);
+}
+
+function filterSettings() {
+    var input = document.getElementById('settings-search-input');
+    if (!input) return;
+    var q = (input.value || '').trim().toLowerCase();
+    var activeTab = document.querySelector('.eos-tab-content.active');
+    if (!activeTab) return;
+
+    var rows = activeTab.querySelectorAll('.setting-row[data-row-label]');
+    var sections = activeTab.querySelectorAll('.section[data-section-title]');
+    var hits = 0;
+
+    if (!q) {
+        rows.forEach(function(r) { r.classList.remove('hidden-by-search'); });
+        sections.forEach(function(s) { s.classList.remove('hidden-by-search'); });
+        document.getElementById('settings-search-count').textContent = '';
+        return;
+    }
+
+    sections.forEach(function(sec) {
+        var title = sec.getAttribute('data-section-title') || '';
+        var sectionMatches = title.indexOf(q) !== -1;
+        var visibleInSection = 0;
+        sec.querySelectorAll('.setting-row[data-row-label]').forEach(function(row) {
+            var label = row.getAttribute('data-row-label') || '';
+            var key = row.getAttribute('data-row-key') || '';
+            var rowHit = sectionMatches || label.indexOf(q) !== -1 || key.indexOf(q) !== -1;
+            row.classList.toggle('hidden-by-search', !rowHit);
+            if (rowHit) { hits++; visibleInSection++; }
+        });
+        sec.classList.toggle('hidden-by-search', visibleInSection === 0 && !sectionMatches);
+    });
+
+    document.getElementById('settings-search-count').textContent =
+        hits ? (hits + ' match' + (hits === 1 ? '' : 'es')) : 'no matches';
+}
+
+async function loadNetwork() {
+    try {
+        var n = await EOS.api('/settings/api/network');
+        var modeOptions = ['local','private','public'].map(function(m) {
+            return '<option value="' + m + '"' + (n.mode === m ? ' selected' : '') + '>' + m + '</option>';
+        }).join('');
+        var bind = esc((n.host || '') + ':' + (n.port || ''));
+        var bindHint = 'Derived from mode';
+        var bindStyle = 'color:var(--text-secondary)';
+        if (n.host_override) {
+            bindHint = '⚠ override — mode default is ' + esc(n.mode_default_host) + '. Re-apply mode to reset.';
+            bindStyle = 'color:var(--warning)';
+        }
+        var tokenPlaceholder = n.auth_token_set ? '(already set — leave blank to keep)' : 'not set';
+        var authRowStyle = n.mode === 'public' ? 'flex' : 'none';
+        document.getElementById('network-section').innerHTML =
+            '<div class="setting-row">' +
+                '<div><div class="setting-label">Mode</div><div class="setting-key">local · private · public — restart required after change</div></div>' +
+                '<select class="s-select" id="network-mode" onchange="onNetworkModeChange()">' + modeOptions + '</select>' +
+            '</div>' +
+            '<div class="setting-row">' +
+                '<div><div class="setting-label">Bind Address</div><div class="setting-key">' + bindHint + '</div></div>' +
+                '<div style="font-family:var(--mono);font-size:12px;' + bindStyle + '">' + bind + '</div>' +
+            '</div>' +
+            '<div class="setting-row" id="network-auth-row" style="display:' + authRowStyle + '">' +
+                '<div><div class="setting-label">Auth Token</div><div class="setting-key">Required for public mode</div></div>' +
+                '<input class="s-input" type="password" id="network-auth-token" placeholder="' + escAttr(tokenPlaceholder) + '" autocomplete="new-password" style="width:180px">' +
+            '</div>' +
+            '<div class="setting-row">' +
+                '<div><div class="setting-label">Apply</div><div class="setting-key">Writes emptyos.toml · you run <code>restart.bat</code> to take effect</div></div>' +
+                '<button class="s-tiny-btn" id="network-apply" onclick="applyNetwork()">Apply</button>' +
+            '</div>' +
+            '<div id="network-restart-banner" class="restart-banner">' +
+                '<strong>Manual restart required.</strong> Changes are written to <code>emptyos.toml</code> but the daemon is still running the old config. ' +
+                'Run <code>restart.bat</code> on your machine to pick them up — EmptyOS does not auto-restart itself.' +
+                '<span class="rb-hint">You\'ll lose your connection to this page briefly while the daemon reboots.</span>' +
+            '</div>';
+    } catch(e) {
+        document.getElementById('network-section').innerHTML =
+            EOS_UI.errorState({message: 'Could not load network settings.', onRetry: 'loadNetwork()'});
+    }
+}
+
+function onNetworkModeChange() {
+    var m = document.getElementById('network-mode').value;
+    document.getElementById('network-auth-row').style.display = m === 'public' ? 'flex' : 'none';
+}
+
+async function applyNetwork() {
+    var mode = document.getElementById('network-mode').value;
+    var authEl = document.getElementById('network-auth-token');
+    var auth = authEl ? authEl.value : '';
+    if (mode === 'public') {
+        if (!await EOS_UI.confirm({message: 'Public mode exposes EmptyOS to the network. An auth token is required. Continue?', action: 'Enable public', danger: true})) return;
+    } else if (mode === 'private') {
+        if (!await EOS_UI.confirm({message: 'Private mode binds to 0.0.0.0. Only safe on trusted networks (Tailscale, LAN). Continue?', action: 'Enable private', danger: true})) return;
+    }
+    var body = {mode: mode};
+    if (mode === 'public' && auth) body.auth_token = auth;
+    try {
+        var r = await EOS.post('/settings/api/network', body);
+        if (r && r.error) { EOS_UI.toast(r.error, false); return; }
+        EOS_UI.toast('Saved to emptyos.toml');
+        if (authEl) authEl.value = '';
+        var banner = document.getElementById('network-restart-banner');
+        if (banner) { banner.classList.add('show'); banner.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+    } catch(e) {
+        EOS_UI.toast('Error: ' + (e.message || e), false);
+    }
+}
+
+async function saveSetting(key, value) {
+    try {
+        await EOS.post('/settings/api/set', {key: key, value: value});
+        currentValues[key] = value;
+        showSaved();
+
+        // Apply side effects for settings that need immediate action
+        if (key === 'system.language') {
+            localStorage.setItem('eos-language', value);
+        }
+        return true;
+    } catch(e) {
+        EOS_UI.toast('Error saving', false);
+        return false;
+    }
+}
+
+function activeTheme() {
+    return EOS.THEMES.find(function(theme) {
+        return document.documentElement.classList.contains('theme-' + theme);
+    });
+}
+
+function updateThemeChoiceState(theme) {
+    document.querySelectorAll('.theme-choice').forEach(function(card) {
+        card.setAttribute('aria-pressed', card.getAttribute('data-theme') === theme ? 'true' : 'false');
+    });
+}
+
+var themeSelection = {revision: 0, stableTheme: null, stableRevision: 0, previewing: false};
+window.addEventListener('eos:theme-changed', function() {
+    var theme = activeTheme();
+    themeSelection.revision++;
+    if (!themeSelection.previewing) {
+        themeSelection.stableTheme = theme;
+        themeSelection.stableRevision = themeSelection.revision;
+    }
+    updateThemeChoiceState(theme);
+});
+
+var themeSave = Promise.resolve();
+function chooseTheme(theme) {
+    if (EOS.THEMES.indexOf(theme) < 0) return;
+    if (!themeSelection.stableTheme) themeSelection.stableTheme = activeTheme() || 'eos';
+    themeSelection.previewing = true;
+    try {
+        EOS.setTheme(theme);
+    } catch(e) {
+        EOS_UI.toast('Could not apply theme', false);
+        return;
+    } finally {
+        themeSelection.previewing = false;
+    }
+    var revision = themeSelection.revision;
+    themeSave = themeSave.then(async function() {
+        var saved = await saveSetting('system.theme', theme);
+        if (saved && revision > themeSelection.stableRevision) {
+            themeSelection.stableTheme = theme;
+            themeSelection.stableRevision = revision;
+        } else if (!saved && revision === themeSelection.revision) {
+            try { EOS.setTheme(themeSelection.stableTheme); } catch(e) { /* Keep the save error visible. */ }
+        }
+    });
+}
+
+function renderThemePicker(val) {
+    var active = activeTheme() || String(val);
+    return '<div class="theme-picker" id="ctrl-system-theme" role="group" aria-label="Choose a theme">' +
+        EOS.THEME_COLLECTIONS.map(function(collection, index) {
+            var groupId = 'theme-collection-' + index;
+            var cards = Object.entries(collection.themes).map(function(entry) {
+                var theme = entry[0], info = entry[1];
+                var id = 'theme-choice-' + escAttr(theme);
+                var preview = info.image
+                    ? '<img src="' + escAttr(info.image) + '" alt="" loading="lazy">'
+                    : '<span class="theme-choice-preview-icon">' + EOS.appIcon('kb') + '</span>';
+                return '<button type="button" class="theme-choice theme-' + escAttr(theme) + '" data-theme="' + escAttr(theme) +
+                    '" aria-labelledby="' + id + '" aria-describedby="' + id + '-description' +
+                    '" aria-pressed="' + (active === theme) + '" onclick="chooseTheme(' + EOS_UI.jsArg(theme) + ')">' +
+                    '<span class="theme-choice-preview" aria-hidden="true">' + preview + '<span class="theme-choice-sample"></span></span>' +
+                    '<span class="theme-choice-top"><span class="theme-choice-name" id="' + id + '">' + esc(info.label) + '</span>' +
+                    '<span class="theme-choice-check" aria-hidden="true">✓</span></span>' +
+                    '<span class="theme-choice-description" id="' + id + '-description">' + esc(info.description) + '</span></button>';
+            }).join('');
+            return '<section class="theme-collection" aria-labelledby="' + groupId + '">' +
+                '<h3 class="theme-collection-name" id="' + groupId + '">' + esc(collection.label) + '</h3>' +
+                '<div class="theme-collection-grid">' + cards + '</div></section>';
+        }).join('') + '</div>';
+}
+
+function renderControl(s) {
+    var val = currentValues[s.key];
+    if (val === undefined || val === null) val = s.default;
+    var id = 'ctrl-' + s.key.replace(/\./g, '-');
+
+    if (s.key === 'system.theme') return renderThemePicker(val);
+    if (s.key === 'media-gallery.connections') return renderGalleryConnections(val);
+
+    if (s.type === 'select') {
+        var opts = (s.options || []).map(function(o) {
+            return '<option value="' + o + '"' + (String(val) === String(o) ? ' selected' : '') + '>' + o + '</option>';
+        }).join('');
+        return '<select class="s-select" id="' + id + '" onchange="saveSetting(\'' + s.key + '\', this.value)">' + opts + '</select>';
+    }
+    // App manifests declare `boolean` (71 fields) while the system schema says
+    // `toggle`; both are a checkbox. Falling through to the text box stored the
+    // STRING "false", which every bool() read lights up (found 2026-10-01).
+    if (s.type === 'toggle' || s.type === 'boolean') {
+        return '<label class="toggle"><input type="checkbox" id="' + id + '"' + (val === true || val === 'true' ? ' checked' : '') + ' onchange="saveSetting(\'' + s.key + '\', this.checked)"><span class="toggle-track"></span><span class="toggle-thumb"></span></label>';
+    }
+    if (s.type === 'number') {
+        return '<input class="s-input" type="number" id="' + id + '" value="' + (val || '') + '" step="any" onchange="saveSetting(\'' + s.key + '\', parseFloat(this.value) || 0)">';
+    }
+    if (s.type === 'password') {
+        return '<input class="s-input" type="password" autocomplete="new-password" id="' + id + '" value="' + escAttr(String(val || '')) + '" onchange="saveSetting(\'' + s.key + '\', this.value)">';
+    }
+    // text
+    return '<input class="s-input" type="text" id="' + id + '" value="' + escAttr(String(val || '')) + '" onchange="saveSetting(\'' + s.key + '\', this.value)">';
+}
+
+async function loadSettings() {
+    try {
+        var [schema, values, config] = await Promise.all([
+            EOS.api('/settings/api/schema'),
+            EOS.api('/settings/api/get'),
+            EOS.api('/settings/api/config'),
+        ]);
+
+        // Flatten values
+        function flatten(obj, prefix) {
+            var r = {};
+            Object.entries(obj).forEach(function(e) {
+                var k = prefix ? prefix + '.' + e[0] : e[0];
+                if (typeof e[1] === 'object' && e[1] !== null && !Array.isArray(e[1])) {
+                    Object.assign(r, flatten(e[1], k));
+                } else { r[k] = e[1]; }
+            });
+            return r;
+        }
+        currentValues = flatten(values, '');
+
+        // System info cards
+        var sys = config.system || {};
+        document.getElementById('sys-info').innerHTML =
+            '<div class="sys-card"><div class="sys-val">' + (sys.apps ? sys.apps.total : '?') + '</div><div class="sys-label">Apps</div></div>' +
+            '<div class="sys-card"><div class="sys-val">' + (sys.plugins ? sys.plugins.length : '?') + '</div><div class="sys-label">Plugins</div></div>' +
+            '<div class="sys-card"><div class="sys-val">' + Object.keys(sys.capabilities || {}).length + '</div><div class="sys-label">Capabilities</div></div>' +
+            '<div class="sys-card"><div class="sys-val">' + (sys.apps ? sys.apps.loaded : '?') + '</div><div class="sys-label">Loaded</div></div>';
+
+        // Split sections: core preferences vs app-contributed.
+        var sections = (schema.sections || []);
+        var iconMap = {gear:'&#9881;', brain:'&#129504;', pin:'&#128205;', bell:'&#128276;',
+                       user:'&#128100;', compass:'&#129517;', calendar:'&#128197;',
+                       keyboard:'&#9000;', app:'&#9679;'};
+        function renderSection(sec) {
+            // Fail soft per entry, the way hub panels do. A malformed
+            // `[provides.settings] schema` row in ONE app used to throw inside
+            // renderControl and blank the whole page — every app's settings,
+            // including the theme picker. (projects shipped four bare event
+            // strings here for ~3 weeks; that was the entire outage.)
+            var rows = (sec.settings || []).filter(function(s) {
+                if (s && typeof s === 'object' && s.key) return true;
+                console.warn('settings: skipping malformed entry in "' +
+                             (sec.title || sec.app_id || '?') + '":', s);
+                return false;
+            }).map(function(s) {
+                return '<div class="setting-row' + (s.key === 'system.theme' ? ' theme-setting-row' : '') + '" style="' + (s.key === 'media-gallery.connections' ? 'display:block' : '') + '" data-row-label="' + escAttr((s.label||'').toLowerCase()) +
+                    '" data-row-key="' + escAttr((s.key||'').toLowerCase()) + '">' +
+                    '<div><div class="setting-label">' + esc(s.label) + '</div><div class="setting-key">' + esc(s.key) + '</div></div>' +
+                    renderControl(s) + '</div>';
+            }).join('');
+            var icon = iconMap[sec.icon] || sec.icon || '&#9679;';
+            var secId = sec.app_id ? ' id="app-section-' + escAttr(sec.app_id) + '"' : '';
+            return '<div class="section" data-section-title="' + escAttr((sec.title||'').toLowerCase()) + '"' + secId + '>' +
+                '<div class="section-hdr"><span class="section-icon">' + icon + '</span><span class="section-name">' + esc(sec.title) + '</span></div>' +
+                '<div class="setting-group">' + rows + '</div></div>';
+        }
+        var prefSections = sections.filter(function(s) { return !s.app_id; });
+        var appSections  = sections.filter(function(s) { return !!s.app_id; });
+        document.getElementById('preferences-content').innerHTML =
+            (await renderLanguageSection()) + prefSections.map(renderSection).join('');
+        document.getElementById('apps-content').innerHTML = appSections.length
+            ? appSections.map(renderSection).join('')
+            : '<div class="eos-empty">No apps have contributed settings.</div>';
+
+        // System tab — raw config
+        var caps = sys.capabilities || {};
+        var capRows = Object.entries(caps).map(function(e) {
+            return '<div class="setting-row"><div><div class="setting-label">' + e[0] + '</div></div><div style="font-size:12px;color:var(--text-secondary)">' + (e[1].providers || []).join(', ') + '</div></div>';
+        }).join('');
+        document.getElementById('system-content').innerHTML =
+            '<div class="section"><div class="section-hdr"><span class="section-icon">&#127760;</span><span class="section-name">Network</span></div><div class="setting-group" id="network-section"><div class="setting-row"><div class="setting-label" style="color:var(--text-muted)">Loading...</div></div></div></div>' +
+            '<div class="section"><div class="section-hdr"><span class="section-icon">⚡</span><span class="section-name">Capabilities</span></div><div class="setting-group">' + capRows + '</div></div>' +
+            '<div class="section"><div class="section-hdr"><span class="section-icon">🔌</span><span class="section-name">Plugins</span></div><div class="setting-group">' +
+            (sys.plugins || []).map(function(p) { return '<div class="setting-row"><div class="setting-label">' + p + '</div></div>'; }).join('') +
+            '</div></div>' +
+            '<div class="section"><div class="section-hdr"><span class="section-icon">📂</span><span class="section-name">Vault</span></div><div class="setting-group"><div class="setting-row"><div class="setting-label">' + esc(sys.vault_path || '') + '</div></div></div></div>';
+
+        loadNetwork();
+        loadProduct();
+        applyDeepLink();
+        refreshGalleryConnectionStatus();
+
+    } catch(e) {
+        console.error('Settings load error:', e);
+        document.getElementById('settings-content').innerHTML = EOS_UI.errorState({message: 'Could not load settings: ' + (e.message || e), onRetry: 'loadSettings()'});
+    }
+}
+
+// --- Product panel (packaged builds only) ---
+// Renders nothing when EmptyOS runs from source: the API returns
+// {enabled:false} unless the product launcher set EOS_PRODUCT. This is the
+// user's only view of which version they have and where their files live —
+// they have no terminal and no repo to look at.
+async function loadProduct() {
+    var p;
+    try {
+        p = await EOS.api('/settings/api/product');
+    } catch (e) {
+        renderSourceRuntimeActions();
+        return;
+    }
+    if (!p || !p.enabled) {
+        renderSourceRuntimeActions();
+        return;
+    }
+
+    function row(label, value) {
+        return '<div class="setting-row"><div><div class="setting-label">' + esc(label) + '</div></div>' +
+               '<div style="font-size:12px;color:var(--text-secondary);word-break:break-all">' +
+               esc(value || '—') + '</div></div>';
+    }
+
+    // An update is *staged*, never applied behind the user's back: the launcher
+    // downloads it into its own folder and it only becomes live on restart.
+    var upd = {};
+    try { upd = await EOS.api('/settings/api/product/update'); } catch (e) { upd = {}; }
+    var updateRow = upd.update_ready
+        ? '<div class="setting-row"><div><div class="setting-label">Update ready: ' +
+          esc(upd.staged) + '</div>' +
+          '<div class="setting-desc">Downloaded and verified. Restart to switch to it.</div></div>' +
+          '<button class="eos-btn eos-btn-sm eos-btn-primary" onclick="applyUpdate()">' +
+          'Restart &amp; update</button></div>'
+        : '';
+
+    var html =
+        '<div class="section"><div class="section-hdr"><span class="section-icon">📦</span>' +
+        '<span class="section-name">This installation</span></div><div class="setting-group">' +
+        updateRow +
+        row('Version', p.version + (p.tier ? ' · ' + p.tier : '')) +
+        row('Your notes', p.vault_path) +
+        row('Settings + data', p.data_dir) +
+        row('Installed in', p.install_root) +
+        '<div class="setting-row"><div><div class="setting-label">Licence key</div>' +
+        '<div class="setting-desc">For features that run on a licensed EmptyOS service.</div></div>' +
+        '<div style="display:flex;gap:8px">' +
+        '<input type="text" id="product-license" value="' + escAttr(p.license_key || '') + '" ' +
+        'placeholder="not set" style="width:220px">' +
+        '<button class="eos-btn eos-btn-sm" onclick="saveLicense()">Save</button></div></div>' +
+        '<div class="setting-row"><div><div class="setting-label">Restart EmptyOS</div>' +
+        '<div class="setting-desc">Applies changes that only take effect at startup.</div></div>' +
+        '<button class="eos-btn eos-btn-sm" onclick="restartProduct()">Restart</button></div>' +
+        '</div></div>';
+
+    document.getElementById('system-content').insertAdjacentHTML('afterbegin', html);
+}
+
+function renderSourceRuntimeActions() {
+    if (document.getElementById('source-runtime-actions')) return;
+    var html =
+        '<div class="section" id="source-runtime-actions">' +
+        '<div class="section-hdr"><span class="section-icon">↻</span>' +
+        '<span class="section-name">Runtime</span></div>' +
+        '<div class="setting-group"><div class="setting-row">' +
+        '<div><div class="setting-label">Restart EmptyOS daemons</div>' +
+        '<div class="setting-desc">Reloads Python changes. This runs restart.bat and stops all local Python processes before relaunching EmptyOS.</div></div>' +
+        '<button class="eos-btn eos-btn-sm" onclick="restartSourceDaemon()">Restart</button>' +
+        '</div></div></div>';
+    document.getElementById('system-content').insertAdjacentHTML(
+        'afterbegin', html
+    );
+}
+
+async function restartSourceDaemon() {
+    // EOS_UI.confirm reads message/action/danger — title/body/confirmText are
+    // silently dropped, which left this destructive action showing a bare
+    // "Are you sure?" behind a primary-styled button.
+    var ok = await EOS_UI.confirm({
+        message: 'Restart EmptyOS daemons? This runs restart.bat, stops every ' +
+                 'local Python process, and then relaunches EmptyOS. The page ' +
+                 'will disconnect for about 15–20 seconds.',
+        action: 'Restart daemons',
+        danger: true
+    });
+    if (!ok) return;
+    EOS_UI.toast('Restarting daemons…', 'info');
+    // Losing the request is expected: this daemon is one of the processes
+    // restart.bat terminates. Reload after the detached restart has had time
+    // to bring the HTTP service back.
+    fetch('/settings/api/restart-daemon', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true })
+    }).catch(function () { });
+    setTimeout(function () { location.reload(); }, 18000);
+}
+
+async function applyUpdate() {
+    EOS_UI.toast('Restarting into the new version…');
+    // The daemon exits 43, the launcher hands off to the stub, and the stub
+    // starts the newer version — so this request dies under us by design.
+    fetch('/settings/api/product/update/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true })
+    }).catch(function () { });
+    setTimeout(function () { location.reload(); }, 12000);
+}
+
+async function saveLicense() {
+    var value = document.getElementById('product-license').value.trim();
+    await EOS.api('/settings/api/set', {
+        method: 'POST',
+        body: JSON.stringify({ key: 'product.license_key', value: value })
+    });
+    EOS_UI.toast('Licence key saved');
+}
+
+async function restartProduct() {
+    var ok = await EOS_UI.confirm({
+        title: 'Restart EmptyOS?',
+        body: 'The window will reconnect once it is back up.',
+        confirmText: 'Restart'
+    });
+    if (!ok) return;
+    EOS_UI.toast('Restarting…');
+    // The daemon exits 42 and its launcher respawns it, so this request dies
+    // under us — a failure here is the success path.
+    fetch('/settings/api/product/restart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true })
+    }).catch(function () { });
+    setTimeout(function () { location.reload(); }, 8000);
+}
+
+// Deep-link: /settings/?tab=apps&app=<id> (used by the Store "⚙ Configure"
+// button) → open the Apps tab and scroll to / highlight that app's section.
+function applyDeepLink() {
+    try {
+        var p = new URLSearchParams(location.search);
+        var app = p.get('app');
+        var tab = p.get('tab');
+        if (app) switchTab('apps');
+        else if (tab) switchTab(tab);
+        if (app) {
+            var el = document.getElementById('app-section-' + app);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                el.classList.add('deep-target');
+                setTimeout(function() { el.classList.remove('deep-target'); }, 2400);
+            }
+        }
+    } catch (e) { /* deep-link is best-effort */ }
+}
+
+// Language picker — English is the authored language; selecting another sets
+// ui.language (the chrome layer eos-i18n.js translates the UI) and optionally
+// ui.localize_think (AI replies/digests generated in that language). Reloads
+// so the translation runs immediately. See emptyos/sdk/i18n.py.
+async function renderLanguageSection() {
+    var data = null;
+    try { data = await EOS.api('/api/i18n/lang'); } catch(e) { data = null; }
+    if (!data || !data.languages) return '';
+    var cur = data.lang || 'en';
+    var opts = Object.keys(data.languages).map(function(code) {
+        return '<option value="' + escAttr(code) + '"' + (code === cur ? ' selected' : '') +
+            '>' + esc(data.languages[code]) + '</option>';
+    }).join('');
+    var loc = currentValues['ui.localize_think'];
+    var locOn = (loc === true || loc === 'true' || loc === 1 || loc === '1' || loc === 'on');
+    return '<div class="section" data-section-title="language">' +
+        '<div class="section-hdr"><span class="section-icon">&#127760;</span>' +
+        '<span class="section-name">Language</span></div>' +
+        '<div class="setting-group">' +
+            '<div class="setting-row" data-i18n="skip">' +
+                '<div><div class="setting-label">Interface language</div>' +
+                '<div class="setting-key">ui.language</div></div>' +
+                '<select class="s-select" onchange="changeUiLanguage(this.value)">' + opts + '</select>' +
+            '</div>' +
+            '<div class="setting-row">' +
+                '<div><div class="setting-label">Translate AI responses too</div>' +
+                '<div class="setting-key">ui.localize_think — generate replies &amp; digests in your language</div></div>' +
+                '<label class="toggle"><input type="checkbox"' + (locOn ? ' checked' : '') +
+                ' onchange="saveSetting(\'ui.localize_think\', this.checked)">' +
+                '<span class="toggle-track"></span><span class="toggle-thumb"></span></label>' +
+            '</div>' +
+        '</div></div>';
+}
+
+async function changeUiLanguage(lang) {
+    try {
+        await fetch('/api/i18n/lang', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lang: lang }),
+        });
+    } catch (e) { /* fall through to reload anyway */ }
+    location.reload();  // eos-i18n.js re-runs on load and translates the page
+}
+
+var shortcutsRendered = false;
+async function loadShortcutsTab() {
+    shortcutsRendered = true;
+    try {
+        var data = await EOS.api('/settings/api/shortcuts');
+        var el = document.getElementById('shortcuts-content');
+
+        // Global shortcuts table
+        var globalRows = (data.global || []).map(function(s) {
+            return '<tr><td>' + renderKbd(s.key) + '</td><td>' + esc(s.action) + '</td></tr>';
+        }).join('');
+
+        // Go-to shortcuts table
+        var goMap = data.go_map || {};
+        var goKeys = Object.keys(goMap).sort();
+        var goRows = goKeys.map(function(k) {
+            var label = goMap[k];
+            return '<tr><td>' + renderKbd('g') + ' ' + renderKbd(k) + '</td><td>' + esc(label) + '</td><td><button class="s-tiny-btn" onclick="editGoKey(\'' + k + '\')">Edit</button></td></tr>';
+        }).join('');
+
+        el.innerHTML =
+            '<div class="section"><div class="section-hdr"><span class="section-icon">&#9000;</span><span class="section-name">Global Shortcuts</span></div>' +
+            '<div class="setting-group"><table class="shortcut-table">' +
+            '<tr><th>Shortcut</th><th>Action</th></tr>' + globalRows +
+            '</table></div></div>' +
+
+            '<div class="section"><div class="section-hdr"><span class="section-icon">&#128640;</span><span class="section-name">Go-To Navigation</span>' +
+            '<span style="font-size:12px;color:var(--text-muted);margin-left:auto">Press <kbd>g</kbd> then a letter</span></div>' +
+            '<div class="setting-group"><table class="shortcut-table">' +
+            '<tr><th>Keys</th><th>Destination</th><th></th></tr>' + goRows +
+            '</table></div></div>' +
+
+            '<div class="section"><div class="section-hdr"><span class="section-icon">&#128161;</span><span class="section-name">Tips</span></div>' +
+            '<div class="setting-group" style="font-size:13px;color:var(--text-secondary);line-height:1.8;padding:8px 0">' +
+            'Press <kbd>Ctrl</kbd>+<kbd>K</kbd> on any page to open the command palette.<br>' +
+            'Press <kbd>?</kbd> on any page for a quick shortcut reference.<br>' +
+            'Press <kbd>/</kbd> to focus the search input on any page.<br>' +
+            'Shortcuts work when no input field is focused.' +
+            '</div></div>';
+
+    } catch(e) {
+        // The flag flips true before the fetch; a failure must give it back,
+        // or re-entering the tab (and Retry) would be a no-op forever.
+        shortcutsRendered = false;
+        document.getElementById('shortcuts-content').innerHTML = EOS_UI.errorState({message: 'Could not load keyboard shortcuts.', onRetry: 'loadShortcutsTab()'});
+    }
+}
+
+function renderKbd(key) {
+    var parts = key.split('+');
+    return parts.map(function(p) { return '<kbd>' + esc(p.trim()) + '</kbd>'; }).join('+');
+}
+
+function editGoKey(key) {
+    EOS_UI.formModal('Edit shortcut g ' + key, [
+        {key: 'path',  label: 'App path', placeholder: '/task/', required: true},
+        {key: 'label', label: 'Label',    placeholder: 'Tasks'},
+    ], async function(values) {
+        var pathVal = (values.path || '').trim();
+        if (!pathVal) return false;
+        var label = (values.label || '').trim() || pathVal.replace(/\//g, '').replace(/-/g, ' ');
+        try {
+            var resp = await EOS.api('/settings/api/get?key=shortcuts.go_map');
+            var customMap = (resp.value && typeof resp.value === 'object') ? resp.value : {};
+            customMap[key] = {path: pathVal, label: label};
+            await EOS.post('/settings/api/set', {key: 'shortcuts.go_map', value: customMap});
+            showSaved();
+            shortcutsRendered = false;
+            loadShortcutsTab();
+        } catch(e) { EOS_UI.toast('Error saving shortcut', false); }
+    });
+}
+
+// --- Autopilot tab ---
+// The director's console: every standing grant/hold/budget across every
+// actor and scope in the system, in one place. Room/voice-assistant chips
+// and the outbound MCP foundry each issue grants from their own surface;
+// this is where you see (and revoke, or manually widen) all of them at once.
+// Data changes as grants fire/expire, so this re-fetches on every visit
+// rather than caching like the mostly-static Shortcuts tab.
+var AP_STATUS_MAP = {stale: 'shelved', expiring: 'blocked', fresh: 'draft', active: 'active'};
+var AP_STATUS_HINT = {
+    stale: 'persistent, unfired for a while — consider revoking',
+    expiring: 'will stop auto-running soon',
+    fresh: 'persistent, too new to judge — never fired yet',
+    active: 'in regular use',
+};
+
+async function loadAutopilotTab() {
+    var el = document.getElementById('autopilot-content');
+    el.innerHTML = '<div class="eos-empty">Loading…</div>';
+    try {
+        var data = await EOS.api('/settings/api/autopilot');
+        renderAutopilotTab(data);
+    } catch (e) {
+        el.innerHTML = EOS_UI.errorState({message: 'Could not load autopilot state: ' + (e.message || e), onRetry: 'loadAutopilotTab()'});
+    }
+}
+
+function renderAutopilotTab(data) {
+    var grants = data.grants || [];
+    var holds = data.holds || [];
+    var budgets = data.budgets || [];
+    var week = data.week || {};
+
+    var grantRows = grants.length ? grants.map(function(g) {
+        var actor = (g.actor || {});
+        var actorStr = actor.type + '/' + (actor.id || '*');
+        var badge = (window.EOS_UI && EOS_UI.statusBadge)
+            ? EOS_UI.statusBadge(g.status, g.status, AP_STATUS_MAP)
+            : esc(g.status || '');
+        return '<tr title="' + escAttr(AP_STATUS_HINT[g.status] || '') + '">' +
+            '<td>' + esc(actorStr) + '</td>' +
+            '<td><code>' + esc(g.verb_pattern) + '</code></td>' +
+            '<td>' + esc(g.scope) + '</td>' +
+            '<td>' + esc(_apExpiryLabel(g.expires_at)) + '</td>' +
+            '<td>' + (g.fire_count || 0) + '×</td>' +
+            '<td>' + badge + '</td>' +
+            '<td><button class="s-tiny-btn" onclick="apConsoleRevoke(' + EOS_UI.jsArg(g.id) + ')">Revoke</button></td>' +
+            '</tr>';
+    }).join('') : '<tr><td colspan="7" style="color:var(--text-muted)">No active grants.</td></tr>';
+
+    var holdRows = holds.length ? holds.map(function(h) {
+        var actor = (h.actor || {});
+        var actorStr = actor.type + '/' + (actor.id || '*');
+        return '<tr>' +
+            '<td>' + esc(actorStr) + '</td>' +
+            '<td><code>' + esc(h.verb_pattern) + '</code></td>' +
+            '<td>' + esc(h.scope) + '</td>' +
+            '<td>' + esc(_apExpiryLabel(h.expires_at)) + '</td>' +
+            '<td><button class="s-tiny-btn" onclick="apConsoleResumeHold(' + EOS_UI.jsArg(h.id) + ')">Resume</button></td>' +
+            '</tr>';
+    }).join('') : '<tr><td colspan="5" style="color:var(--text-muted)">No active holds — nothing is paused.</td></tr>';
+
+    var budgetRows = budgets.length ? budgets.map(function(b) {
+        var cap = b.monthly_cap_usd;
+        return '<tr' + (b.over ? ' style="color:var(--warning)"' : '') + '>' +
+            '<td>' + esc(b.actor_id) + '</td>' +
+            '<td>' + (cap != null ? '$' + cap.toFixed(2) : '—') + '</td>' +
+            '<td>$' + (b.spent_usd || 0).toFixed(2) + '</td>' +
+            '<td>' + (b.remaining_usd != null ? '$' + b.remaining_usd.toFixed(2) : '—') + '</td>' +
+            '<td><button class="s-tiny-btn" onclick="apConsoleSetBudget(' + EOS_UI.jsArg(b.actor_id) + ',' + EOS_UI.jsArg(cap) + ')">Edit</button></td>' +
+            '</tr>';
+    }).join('') : '<tr><td colspan="5" style="color:var(--text-muted)">No actors tracked yet.</td></tr>';
+
+    var verbPills = (data.eligible_verbs || []).map(function(v) {
+        return '<code style="margin:2px 4px 2px 0;display:inline-block">' + esc(v) + '</code>';
+    }).join('');
+
+    document.getElementById('autopilot-content').innerHTML =
+        '<div class="section"><div class="section-hdr"><span class="section-icon">⚡</span><span class="section-name">Active grants</span>' +
+        '<span style="font-size:12px;color:var(--text-muted);margin-left:auto">' + (week.fired || 0) + ' fired this week</span></div>' +
+        '<div class="setting-group" style="padding:4px 0"><table class="shortcut-table">' +
+        '<tr><th>Actor</th><th>Verb</th><th>Scope</th><th>Expires</th><th>Fires</th><th>Status</th><th></th></tr>' +
+        grantRows + '</table></div>' +
+        '<div style="padding:10px 4px"><button class="eos-btn eos-btn-sm" onclick="apConsoleIssueGrant()">+ Issue grant</button></div></div>' +
+
+        '<div class="section"><div class="section-hdr"><span class="section-icon">⏸</span><span class="section-name">Holds (paused verbs)</span></div>' +
+        '<div class="setting-group" style="padding:4px 0"><table class="shortcut-table">' +
+        '<tr><th>Actor</th><th>Verb</th><th>Scope</th><th>Expires</th><th></th></tr>' +
+        holdRows + '</table></div></div>' +
+
+        '<div class="section"><div class="section-hdr"><span class="section-icon">💰</span><span class="section-name">Monthly spend caps</span></div>' +
+        '<div class="setting-group" style="padding:4px 0"><table class="shortcut-table">' +
+        '<tr><th>Actor</th><th>Cap/month</th><th>Spent</th><th>Remaining</th><th></th></tr>' +
+        budgetRows + '</table></div>' +
+        '<div style="padding:10px 4px"><button class="eos-btn eos-btn-sm" onclick="apConsoleSetBudget(\'\', null)">+ Set cap</button></div></div>' +
+
+        '<div class="section"><div class="section-hdr"><span class="section-icon">🛡</span><span class="section-name">Eligibility floor</span></div>' +
+        '<div class="setting-group" style="padding:12px 16px;font-size:12px;line-height:1.8">' +
+        '<div style="color:var(--text-muted);margin-bottom:8px">Verbs a grant may ever cover — no grant above can widen past this list.</div>' +
+        (verbPills || '<span style="color:var(--text-muted)">none</span>') +
+        '</div></div>';
+}
+
+function _apExpiryLabel(iso) {
+    if (!iso) return 'never';
+    var ms = new Date(iso).getTime() - Date.now();
+    if (ms <= 0) return 'expired';
+    var mins = Math.round(ms / 60000);
+    if (mins < 60) return mins + 'm';
+    var hrs = Math.round(mins / 60);
+    if (hrs < 48) return hrs + 'h';
+    return Math.round(hrs / 24) + 'd';
+}
+
+async function apConsoleRevoke(grantId) {
+    try {
+        var r = await EOS.post('/settings/api/autopilot/revoke', {grant_id: grantId});
+        if (!r || !r.ok) { EOS_UI.toast('Revoke failed', false); return; }
+        EOS_UI.toast('Grant revoked');
+        loadAutopilotTab();
+    } catch (e) { EOS_UI.toast('Error: ' + (e.message || e), false); }
+}
+
+async function apConsoleResumeHold(holdId) {
+    try {
+        var r = await EOS.post('/settings/api/autopilot/hold/revoke', {hold_id: holdId});
+        if (!r || !r.ok) { EOS_UI.toast('Resume failed', false); return; }
+        EOS_UI.toast('Hold resumed — this verb auto-runs again');
+        loadAutopilotTab();
+    } catch (e) { EOS_UI.toast('Error: ' + (e.message || e), false); }
+}
+
+function apConsoleIssueGrant() {
+    EOS_UI.formModal('Issue autopilot grant', [
+        {key: 'actor_type', label: 'Actor type', type: 'select', options: ['agent', 'cli', 'mcp-client'], value: 'cli'},
+        {key: 'actor_id', label: 'Actor id (blank = any actor of this type)', placeholder: 'e.g. claude-cli'},
+        {key: 'verb_pattern', label: 'Verb pattern', placeholder: 'task.add or task.*', required: true},
+        {key: 'scope', label: 'Scope', placeholder: 'global, room:<id>, session:<id>, mcp:<id>', required: true},
+        {key: 'ttl_s', label: 'Expires after (seconds, blank = until revoked)', type: 'number'},
+        {key: 'rationale', label: 'Rationale (optional)', type: 'textarea'},
+    ], async function(vals) {
+        try {
+            var r = await EOS.post('/settings/api/autopilot/grant', {
+                actor_type: vals.actor_type,
+                actor_id: vals.actor_id || '',
+                verb_pattern: vals.verb_pattern,
+                scope: vals.scope,
+                ttl_s: vals.ttl_s || null,
+                rationale: vals.rationale || '',
+            });
+            if (!r || !r.ok) { EOS_UI.toast(r && r.error ? r.error : 'Grant refused', false); return; }
+            EOS_UI.toast('Grant issued');
+            loadAutopilotTab();
+        } catch (e) { EOS_UI.toast('Error: ' + (e.message || e), false); }
+    });
+}
+
+function apConsoleSetBudget(actorId, currentCap) {
+    EOS_UI.formModal('Set monthly spend cap', [
+        {key: 'actor_id', label: 'Actor id (app id, e.g. staff)', value: actorId || '', required: true},
+        {key: 'monthly_usd', label: 'Monthly cap in USD (0 clears the cap)', type: 'number', value: currentCap || ''},
+    ], async function(vals) {
+        try {
+            var r = await EOS.post('/settings/api/autopilot/budget', {
+                actor_id: vals.actor_id,
+                monthly_usd: parseFloat(vals.monthly_usd) || 0,
+            });
+            if (!r || !r.ok) { EOS_UI.toast(r && r.error ? r.error : 'Failed', false); return; }
+            EOS_UI.toast('Budget saved');
+            loadAutopilotTab();
+        } catch (e) { EOS_UI.toast('Error: ' + (e.message || e), false); }
+    });
+}
+
+loadSettings();
+
+// Reveal the Demo tab on demo deployments. Detection is best-effort —
+// `/api/health` returns the daemon's display name, and demo configs use
+// a name containing "demo" by convention.
+detectDemoMode().then(function(isDemo) {
+    if (isDemo) {
+        var btn = document.getElementById('tab-btn-demo');
+        if (btn) btn.style.display = '';
+    }
+});
+
+// Wire the search input. Debounce not needed — filter is DOM-only.
+(function() {
+    var input = document.getElementById('settings-search-input');
+    if (input) {
+        input.addEventListener('input', filterSettings);
+        // Esc clears the filter.
+        input.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') { input.value = ''; filterSettings(); input.blur(); }
+        });
+    }
+})();
+</script>
+</body>
+</html>

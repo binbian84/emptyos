@@ -1,0 +1,121 @@
+[app]
+id = "quick-action"
+icon_id = "quick-action"
+store_category = "core"
+name = "Quick Action"
+version = "1.1.0"
+description = "One input, agent figures out what to do — capture, route, act"
+aliases = ["capture"]
+
+[app.entry]
+module = "app"
+class = "QuickActionApp"
+
+[provides.cli]
+commands = ["quick-action", "capture"]
+
+[provides.web]
+prefix = "/quick-action"
+
+[provides.mobile]
+kind = "list"
+label = "Inbox"
+path = "/api/list"
+title_field = "text"
+subtitle_field = "timestamp"
+detail_fields = ["timestamp", "tag"]
+
+# The phone's capture form. Kept on the phone when there is no connection and sent
+# later; /api/add is declared idempotent so a resend adds nothing twice.
+[provides.mobile.create]
+label = "Capture"
+path = "/api/add"
+offline = "queue"
+fields = [
+    { name = "text", label = "What is on your mind?", type = "long-text", required = true },
+    { name = "tag", label = "Tag (optional)", type = "text" },
+]
+
+[provides.events]
+emits = ["capture:saved", "capture:archived"]
+
+[provides.export]
+enabled = true
+mode = "standalone"
+# Ship only what the pages use — pages load realtime.js. Undeclared means EVERY bundle
+# (hands-free + assistant + keys + maps + realtime), which put the shared
+# _assets/ at 869 KB against the 800 KB guard in tests/test_sys_export.py.
+assets = ["realtime"]
+fallbacks = ["vault:indexeddb", "think:byok-openai", "events:local-bus", "call_app:bundled", "viewer:none"]
+
+[requires]
+capabilities = ["read", "write", "think"]
+# task / projects / journal / canvas are optional routing targets — quick-action
+# falls through to plain capture when any are absent (call_app inside try/except).
+# So they are optional_apps, not apps: quick-action ships in core, which carries
+# neither projects nor journal, and a hard dep there is an unmet dependency in
+# every tier built on core alone (scripts/check_tier_app_reach.py).
+apps = []
+# Plan & Run soft deps: voice-assistant owns the action-shaped verb planner;
+# work owns deliverable-shaped production. Both reached via call_app inside
+# try/except — quick-action degrades to a clear error / action-only when
+# either is absent. The work hand-off is gated by the dark flag
+# `[apps.quick-action] feature.work-handoff.enabled` (default off).
+# reminders (a personal app) is the target of the reminder tag route, gated by
+# `[apps.quick-action] feature.reminder-route.enabled` (default off); the route
+# call is in try/except and falls back to an inbox note when it's absent.
+# canvas is the target of the `#canvas[/<board>]` ambient tag route — one call
+# site, inside try/except, and the capture persists either way. That is the
+# definition of an integration with graceful fallback (CLAUDE.md § Manifest:
+# "load-time dependencies in `apps`; integrations with graceful fallback in
+# `optional_apps`"), so it moved here from `apps`. Being a HARD dep was also
+# what made the old swallow comment ("canvas may not be loaded") nonsense — a
+# hard dep is validated at load.
+optional_apps = ["task", "projects", "journal", "voice-assistant", "work", "reminders", "canvas"]
+services = []
+events = []
+
+[provides.settings]
+schema = [{key = "quick-action.auto_classify", label = "AI Auto-classify", type = "toggle", default = true}]
+
+# The one glanceable number this app owns: how many captures are waiting to be
+# triaged. Priority sits in the cognitive band (<150) per
+# .claude/rules/hub-panels.md; note the hub filters a *grouped* tile by its
+# block's priority, so the band is the documented convention, not a per-tile
+# visibility switch.
+[[contributes.hub.panel]]
+id = "quick-action-inbox"
+title = "Inbox"
+method = "panel_inbox_count"
+renderer = "stat-tile"
+group = "dashboard"
+priority = 120
+
+# [provides.assistant] /inbox now lives in capture.add's [[provides.verbs]]
+# assistant sub-table (Phase 4 — assistant reads the unified registry).
+
+# ── Unified verb registry (see .claude/rules/verb-registry.md) ──
+# capture.add is multi-surface: canonical `add` for assistant/mcp/agent, the
+# voice_capture wrapper for voice. "capture" is an alias of this app (above).
+# The mcp surface is now sourced from here (Phase 2 done — legacy
+# [provides.mcp_foundry] removed). The legacy voice intent + assistant command
+# stay authoritative until Phases 3-4.
+[[provides.verbs]]
+verb = "capture.add"
+method = "add"
+summary = "Save a one-line capture to the inbox (AI-tagged)"
+args = { text = "string" }
+eligibility = "stable"
+surfaces = ["voice", "assistant", "mcp", "agent"]
+voice = { method = "voice_capture", example = "remember to look into hetzner pricing later", description = "Save a one-line capture to the inbox (AI-tagged)", always = true }
+assistant = { slash = "/inbox", method = "add", arg = "text" }
+
+[[contributes.tour.step]]
+id = "capture.plan"
+group = "core"
+priority = 150
+route = "/quick-action/"
+spotlight = "#plan-btn"
+title = "Let the agent plan it"
+body = "Type something more ambitious — \"draft an email to the landlord about the leak and add a follow-up task for Friday\" — then hit <strong>Plan & Run</strong>. The agent reads your input, picks the right apps, and shows you the plan before executing. You confirm; it runs."
+requires = ["think"]
