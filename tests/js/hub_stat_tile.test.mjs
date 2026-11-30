@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { loadStatic, makeWindow, REPO_ROOT } from "./shim.mjs";
+import { eosLinkRules, loadStatic, makeWindow, REPO_ROOT } from "./shim.mjs";
 
 // The page and the shared renderer bundle are classic scripts sharing ONE
 // global scope in the browser — `hrefAttr` (bundle) resolves `escAttr` (a
@@ -24,12 +24,12 @@ import { loadStatic, makeWindow, REPO_ROOT } from "./shim.mjs";
 // `EOS_UI.escAttr` — the same four replacements eos.js installs on window.
 // Only `URLSearchParams` is added: timers must stay the shim's unref'd
 // wrappers, or a load-time interval in hub.js would hang `node --test`.
-const inert = () => new Proxy({}, { get: () => () => ({}) });
+const inert = (real = {}) => new Proxy(real, { get: (t, k) => (k in t ? t[k] : () => ({})) });
 const comps = loadStatic("emptyos/web/static/eos-components.js");
 const hub = makeWindow({
   escAttr: comps.EOS_UI.escAttr,
   EOS_UI: inert(),
-  EOS: inert(),
+  EOS: inert(eosLinkRules()),  // hrefAttr asks the real link rule
   URLSearchParams,
 });
 vm.createContext(hub);
@@ -70,4 +70,15 @@ test("icon and label are escaped, not injected", () => {
 test("a null contributor is skipped, not rendered as a blank tile", () => {
   const html = hub.RENDERERS["stat-tile"]([{ data: null }, { data: { value: 1, label: "a", href: "/a/" } }]);
   assert.equal((html.match(/r-stat-tile/g) || []).length, 1);
+});
+
+test("a contributor's href goes through the shared link rule", () => {
+  // A script scheme and a path that a browser reads as another site both
+  // render as a tile with no link; a plain path keeps its link.
+  const TAB = String.fromCharCode(9);
+  for (const href of ["javascript:alert(1)", "/" + TAB + "/evil.example", "//evil.example/"]) {
+    const html = tile({ value: 1, label: "a", href });
+    assert.doesNotMatch(html, /href=/, JSON.stringify(href));
+  }
+  assert.match(tile({ value: 1, label: "a", href: "/task/" }), /href="\/task\/"/);
 });

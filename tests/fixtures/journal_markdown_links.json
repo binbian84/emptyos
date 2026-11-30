@@ -1,0 +1,74 @@
+{
+  "_about": "What Journal's Markdown link pattern must find, in parser.py (MARKDOWN_LINK) and pages/journal-links.js (JOURNAL_MARKDOWN_LINK) alike. Every address here is one the day list links (a root path or https), so in the page each listed link renders as <a>. Hand-written, not generated from either implementation.",
+  "cases": [
+    {
+      "text": "Ate [zero](/nutrition/#f5d57d18) at lunch",
+      "links": [
+        [
+          "zero",
+          "/nutrition/#f5d57d18"
+        ]
+      ]
+    },
+    {
+      "text": "[a](/one) then [b](https://example.com/two)",
+      "links": [
+        [
+          "a",
+          "/one"
+        ],
+        [
+          "b",
+          "https://example.com/two"
+        ]
+      ]
+    },
+    {
+      "text": "see [x](https://en.wikipedia.org/wiki/Foo_(bar)) tail",
+      "links": [
+        [
+          "x",
+          "https://en.wikipedia.org/wiki/Foo_(bar)"
+        ]
+      ]
+    },
+    {
+      "text": "![pic](/a.png) is an image",
+      "links": []
+    },
+    {
+      "text": "[two\nlines](/x) is not a link",
+      "links": []
+    },
+    {
+      "text": "[spaced](/a b) is not a link",
+      "links": []
+    },
+    {
+      "text": "[ctrl](/a\u001cb) is not a link",
+      "links": []
+    },
+    {
+      "text": "[bom](https://example.com/a\ufeffb) is a link",
+      "links": [
+        [
+          "bom",
+          "https://example.com/a\ufeffb"
+        ]
+      ]
+    },
+    {
+      "text": "[a](/x)(/y) keeps the second paren group as text",
+      "links": [
+        [
+          "a",
+          "/x"
+        ]
+      ]
+    },
+    {
+      "text": "- [ ] task, [[Note]] and [^1] are not links",
+      "links": []
+    }
+  ]
+}

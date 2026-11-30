@@ -1,4 +1,5 @@
 import { maskProtected, replaceChecked, restoreProtected } from './portal-ime-review.mjs';
+import { requestChinese, withChinese } from './portal-ime-chinese.mjs';
 
 const byId = name => document.getElementById(name);
 const pane = byId('ime-quick-actions');
@@ -24,6 +25,8 @@ let ignored = new Set();
 let edits = [];
 let worker;
 let checkId = 0;
+// The Chinese check of the draft the worker is checking now.
+let pendingChinese = Promise.resolve([]);
 let checkReady = false;
 let navigation = 0;
 const pendingWrites = new Map();
@@ -261,6 +264,8 @@ function runLiveReview(generation, options) {
             session.revision = packet.revision;
             // Match the engine's four-second work lease.
             session.timer = setTimeout(stopLiveReview, 4000);
+            // Inside the lease above, with time left to answer it.
+            session.chinese = requestChinese(bridge, packet.text, { terms: options.terms, waitMs: 2500 });
             linter.postMessage({ ...options, id: packet.revision, text: packet.text });
         } catch {
             if (current()) stopLiveReview();
@@ -271,8 +276,11 @@ function runLiveReview(generation, options) {
         clearTimeout(session.timer);
         if (data.error) return stopLiveReview();
         try {
+            const findings = await withChinese(data.findings, session.chinese,
+                () => current() && data.id === session.revision);
+            if (!findings) return;
             // A newer revision may already be pending in the engine.
-            await bridge.answer_live_ime_check(generation, data.id, markOffsets(data.findings));
+            await bridge.answer_live_ime_check(generation, data.id, markOffsets(findings));
             if (current()) session.timer = setTimeout(poll, LIVE_POLL_MS);
         } catch {
             if (current()) stopLiveReview();
@@ -350,10 +358,12 @@ function check() {
     byId('ime-proofread-check').hidden = true;
     if (!worker) {
         worker = new Worker(new URL('./portal-ime-proofread-worker.mjs', import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }) => {
+        worker.onmessage = async ({ data }) => {
             if (data.id !== checkId) return;
             if (data.error) return unavailable();
-            review = data.findings.filter(item => !ignored.has(signature(item)));
+            const findings = await withChinese(data.findings, pendingChinese, () => data.id === checkId);
+            if (!findings) return;
+            review = findings.filter(item => !ignored.has(signature(item)));
             checkReady = true;
             renderFinding();
         };
@@ -364,6 +374,7 @@ function check() {
             if (draft) unavailable();
         };
     }
+    pendingChinese = requestChinese(EOS.quickHost.bridge(), draft, { terms: activeTerms });
     worker.postMessage({ id, text: draft, region: region.value, terms: activeTerms });
 }
 

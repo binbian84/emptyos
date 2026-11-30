@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -105,6 +106,11 @@ class TestVersionIsOneNumber:
     in `scripts/check_version_sync.py`, registered in preflight's `always` +
     `release` scopes so it fires where the bump happens; this delegates to it
     rather than keeping a second copy that could disagree.
+
+    It drifted a second time (v0.9.0 -> v0.9.2), because preflight does not run
+    on the release path either. `release-public.py` now refuses the drift itself
+    and `scripts/bump_version.py` writes both files; both are pinned in
+    `tests/test_unit_version_bump.py`.
     """
 
     def _check(self):
@@ -251,6 +257,57 @@ class TestAgentSkillPackaging:
             ".agents/skills/eos-ai-conversation-ingest/SKILL.md"
         }
         assert not any(rel.startswith("skills/") for rel in rels)
+
+
+# ── what restart.bat runs ─────────────────────────────────────────────────
+#
+# Every build ships restart.bat, and restart.bat runs scripts from scripts/.
+# Builds once shipped it without free_daemon_port.py (or the daemon_watchdog.py
+# that file imports): the port check then exited non-zero on the missing file,
+# so every ordinary restart of a packaged build asked for admin rights.
+
+_SCRIPT_REF = re.compile(r"scripts[\\/]([A-Za-z0-9_.-]+)")
+_FROM_IMPORT = re.compile(r"^\s*from\s+(\w+)\s+import\b", re.M)
+_PLAIN_IMPORT = re.compile(r"^\s*import\s+([\w\s,]+?)\s*(?:#.*)?$", re.M)
+# A script run by path from Python, e.g. REPO_ROOT / "scripts" / "x.ps1".
+_QUOTED_SCRIPT = re.compile(r"[\"']([\w.-]+\.(?:py|ps1|bat))[\"']")
+
+
+def _scripts_restart_bat_needs(root: Path = ROOT) -> set[str]:
+    """Each scripts/ file restart.bat names, plus every scripts/ file those
+    Python scripts import or name in a quoted string, followed to the end.
+
+    Not seen: a module loaded through importlib or runpy, or a path assembled
+    from pieces that never spell the file name in one string."""
+    bat = (root / "restart.bat").read_text(encoding="utf-8")
+    todo = [f"scripts/{name}" for name in _SCRIPT_REF.findall(bat)]
+    assert todo, "restart.bat names no scripts\\ file; the parser is broken"
+    need: set[str] = set()
+    while todo:
+        rel = todo.pop()
+        if rel in need:
+            continue
+        need.add(rel)
+        if not (rel.endswith(".py") and (root / rel).is_file()):
+            continue
+        src = (root / rel).read_text(encoding="utf-8")
+        names = [f"{m}.py" for m in _FROM_IMPORT.findall(src)]
+        for group in _PLAIN_IMPORT.findall(src):
+            names += [f"{m.strip()}.py" for m in group.split(",") if m.strip()]
+        names += _QUOTED_SCRIPT.findall(src)
+        todo += [f"scripts/{n}" for n in names if (root / "scripts" / n).is_file()]
+    return need
+
+
+def test_every_script_restart_bat_needs_ships():
+    need = _scripts_restart_bat_needs()
+    assert "scripts/daemon_watchdog.py" in need, "the import walk found nothing"
+    files = pr.collect_files(pr.load_release(), {
+        "apps": [], "plugins": [], "skills": [], "services": [],
+    })
+    shipped = {rel.as_posix() for _, rel in files}
+    assert "restart.bat" in shipped
+    assert sorted(need - shipped) == []
 
 
 # ── the dictionary definition pack ────────────────────────────────────────

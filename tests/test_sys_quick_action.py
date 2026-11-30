@@ -57,6 +57,13 @@ class TestQuickActionAPI:
         data = resp.json()
         assert "error" in data or resp.status_code != 200
 
+    def test_add_refuses_a_tag_typed_alone(self, http_client):
+        """`#dev` alone has no words once the tag is lifted out. It used to come
+        back routed to the development project and be written nowhere."""
+        for text in ("#dev", "#dev #urgent"):
+            data = assert_ok(http_client.post("/quick-action/api/add", json={"text": text}))
+            assert data == {"error": "Add some words, not only a tag."}, text
+
     def test_list_returns_list(self, http_client):
         data = assert_list_response(http_client.get("/quick-action/api/list"))
         # Test entries we just added should appear
@@ -199,3 +206,44 @@ class TestQuickActionUI:
         wait_briefly(page, 2000)
         critical = [e for e in page_errors if "TypeError" in str(e)]
         assert not critical
+
+    def test_ui_a_refused_capture_keeps_the_text(self, app_page, page_errors):
+        """A refusal comes back in-band with a 200; the page must not report
+        it as captured or clear what was typed."""
+        page = app_page("quick-action")
+        page.fill("#capture-text", "#dev")
+        page.click("#submit-btn")
+        page.wait_for_function(
+            "() => (document.getElementById('eos-toast') || {}).textContent?.includes('Not captured')",
+            timeout=5000,
+        )
+        assert page.input_value("#capture-text") == "#dev"
+        assert_no_js_errors(page_errors, allow_patterns=["fetch"])
+
+    def test_ui_capture_button_keeps_a_refused_capture(self, app_page, page_errors):
+        """The capture box on every page: a refusal must not close it as
+        "Captured". Typed tags skip the classifier, so no model is needed."""
+        page = app_page("quick-action")
+        page.evaluate("_capToggle()")
+        page.fill("#__cap_input", "#dev")
+        page.click("#__cap_send")
+        page.wait_for_function(
+            "() => (document.getElementById('eos-toast') || {}).textContent?.includes('Not captured')",
+            timeout=5000,
+        )
+        assert page.evaluate("document.getElementById('__cap_modal').classList.contains('show')")
+        assert page.input_value("#__cap_input") == "#dev"
+        assert_no_js_errors(page_errors, allow_patterns=["fetch"])
+
+    def test_ui_palette_capture_reports_a_refusal(self, app_page, page_errors):
+        """The command palette's `>` quick capture goes through smart-add."""
+        page = app_page("quick-action")
+        page.keyboard.press("Control+k")
+        page.wait_for_selector("#eos-palette-input", state="visible", timeout=5000)
+        page.fill("#eos-palette-input", "> #dev")
+        page.press("#eos-palette-input", "Enter")
+        page.wait_for_function(
+            "() => (document.getElementById('eos-toast') || {}).textContent?.includes('Not captured')",
+            timeout=5000,
+        )
+        assert_no_js_errors(page_errors, allow_patterns=["fetch"])

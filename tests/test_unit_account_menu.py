@@ -364,11 +364,14 @@ def test_a_press_on_the_name_row_keeps_the_menu_open(stub):
 
 
 @requires_browser()
-def test_the_avatar_stays_on_screen_on_a_phone(stub):
+# 375 is a real phone, where the crumb must shrink to fit. 200 is a stress
+# width narrow enough that the nav overflows by far more than its own padding
+# (240 overflowed by only 33 px, too little to tell a sticky avatar from one
+# that merely still fits).
+@pytest.mark.parametrize("width", [375, 200])
+def test_the_avatar_stays_on_screen_on_a_phone(stub, width):
     origin, page, state = stub
-    page.set_viewport_size({"width": 375, "height": 700})
-    # A phone nav keeps Home, the current app and the tools (quick links are
-    # hidden). Worst case: a long app name in the crumb, plus the assistant.
+    page.set_viewport_size({"width": width, "height": 700})
     state.update(apps=["notes", "assistant"], health=LOCAL,
                  app_names={"notes": "A rather long application name"})
     page.goto(origin + "/notes/")
@@ -376,8 +379,15 @@ def test_the_avatar_stays_on_screen_on_a_phone(stub):
     page.wait_for_load_state("networkidle")
     nav = page.evaluate("(() => { const n = document.querySelector('nav.nav');"
                         " return [n.scrollWidth, n.clientWidth]; })()")
-    # Far past the nav's own padding, or a non-sticky avatar would still fit.
-    assert nav[0] - nav[1] > 40, ("the nav must really overflow", nav)
+    if width == 375:
+        assert nav[0] == nav[1], ("the crumb should shrink to fit a phone", nav)
+        # ...by truncating the name, not by hiding it: a crumb set to
+        # display:none would also stop the overflow.
+        name_w = page.evaluate("(() => { const e = document.querySelector('.nav-crumb-name');"
+                               " return e ? e.getBoundingClientRect().width : 0; })()")
+        assert name_w >= 40, ("the app name must stay readable", name_w)
+    else:
+        assert nav[0] - nav[1] > 40, ("the stress case must scroll", nav)
     box = page.evaluate("(() => { const r = document.querySelector('.nav-account')"
                         ".getBoundingClientRect(); return [r.left, r.right, r.width, innerWidth]; })()")
     assert box[1] <= box[3] and box[0] >= 0, box

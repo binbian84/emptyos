@@ -1269,6 +1269,10 @@ html.portal-quick-mode #portal-shell #portal-sidebar-toggle,
                 rel="noopener" title="Open in new tab">&#x2197;</a>
             <button class="portal-chat-close" onclick="newThread()" title="Back to home">&times;</button>
         </div>
+        <!-- Only ever an EmptyOS app on this origin; the boundary is the id
+             check in _showApp, not this sandbox. Those pages need scripts and
+             their own cookies, and with both flags a framed page can remove its
+             sandbox, so the browser's warning about the pair is expected. -->
         <iframe id="portal-iframe-frame" src="about:blank"
             sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-downloads"></iframe>
     </div>

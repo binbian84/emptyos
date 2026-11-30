@@ -1149,7 +1149,9 @@ const SLASH_COMMANDS = [
         method: "POST", headers: authHeaders(token),
         body: JSON.stringify({ text: rest, tag: "" }),
       });
-      appendSystemTurn(r.ok ? "Captured: " + rest : "Capture failed");
+      // A refusal comes back with a 200 and an error field.
+      const d = r.ok ? await r.json().catch(() => ({})) : {};
+      appendSystemTurn(r.ok && !d.error ? "Captured: " + rest : "Not captured" + (d.error ? ". " + d.error : ""));
     },
   },
   {
@@ -1160,7 +1162,8 @@ const SLASH_COMMANDS = [
         method: "POST", headers: authHeaders(token),
         body: JSON.stringify({ text: rest, tag: "task" }),
       });
-      appendSystemTurn(r.ok ? "Task added: " + rest : "Task add failed");
+      const d = r.ok ? await r.json().catch(() => ({})) : {};
+      appendSystemTurn(r.ok && !d.error ? "Task added: " + rest : "Task not added" + (d.error ? ". " + d.error : ""));
     },
   },
   {

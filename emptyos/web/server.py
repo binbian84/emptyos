@@ -1483,7 +1483,7 @@ def create_server(kernel: Kernel) -> FastAPI:
                 # cached and a code change silently renders stale.
                 p = request.url.path
                 if (p.startswith("/static/") or "/pages/" in p) and p.endswith(
-                    (".js", ".css")
+                    (".js", ".mjs", ".css")
                 ):
                     response.headers["Cache-Control"] = "no-cache, must-revalidate"
                 return response
@@ -1829,7 +1829,7 @@ def _inject_theme_bootstrap(html: str, *, auto_provenance: bool = False) -> str:
 
 
 def _inject_asset_versions(html: str, prefix: str, pages_dir) -> str:
-    """Append ``?v=<mtime>`` to this app's own ``/pages/*.js|css`` asset tags.
+    """Append ``?v=<mtime>`` to this app's own ``/pages/*.js|mjs|css`` asset tags.
 
     App-page JS/CSS hot-reloads from disk, but a PWA service worker (or an HTTP
     heuristic cache) can keep serving a stale copy after the file changes — the
@@ -1864,7 +1864,7 @@ def _inject_asset_versions(html: str, prefix: str, pages_dir) -> str:
         return f'{attr}="{url}?v={mtime}"'
 
     pattern = _re.compile(
-        r'(src|href)="(' + _re.escape(pfx) + r'/pages/[^"?]+\.(?:js|css))"',
+        r'(src|href)="(' + _re.escape(pfx) + r'/pages/[^"?]+\.(?:m?js|css))"',
         _re.IGNORECASE,
     )
     return pattern.sub(_stamp, html)

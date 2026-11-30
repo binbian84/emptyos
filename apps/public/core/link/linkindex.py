@@ -55,6 +55,15 @@ normalize_target = normalize_link_target
 def build_index(notes: dict[str, str]) -> dict:
     """Build the inverted index from ``{rel_path: file_text}``.
 
+    Same result as ``index_from_links`` over each note's ``find_links``; the
+    app calls that directly with per-note links it has cached.
+    """
+    return index_from_links({rel: find_links(text) for rel, text in notes.items()})
+
+
+def index_from_links(links: dict[str, list[str]]) -> dict:
+    """Build the inverted index from ``{rel_path: [raw wikilink targets]}``.
+
     Returns a dict with:
       ``paths``       — every rel_path, sorted
       ``out``         — {rel_path: set(rel_path)} resolved outgoing edges
@@ -63,15 +72,15 @@ def build_index(notes: dict[str, str]) -> dict:
       ``ambiguous``   — sorted stems that name more than one note
       ``total_links`` — every wikilink occurrence, resolved or not
     """
-    by_path, by_stem = build_link_lookup(notes)
+    by_path, by_stem = build_link_lookup(links)
 
-    out: dict[str, set[str]] = {rel: set() for rel in notes}
-    inn: dict[str, set[str]] = {rel: set() for rel in notes}
+    out: dict[str, set[str]] = {rel: set() for rel in links}
+    inn: dict[str, set[str]] = {rel: set() for rel in links}
     unresolved: dict[str, set[str]] = {}
     total = 0
 
-    for rel, text in notes.items():
-        for raw in find_links(text):
+    for rel, raws in links.items():
+        for raw in raws:
             total += 1
             targets = resolve(raw, by_path, by_stem)
             if not targets:
@@ -84,7 +93,7 @@ def build_index(notes: dict[str, str]) -> dict:
                 inn[tgt].add(rel)
 
     return {
-        "paths": sorted(notes),
+        "paths": sorted(links),
         "out": out,
         "inn": inn,
         "unresolved": {k: sorted(v) for k, v in unresolved.items()},

@@ -91,6 +91,9 @@ class SembleSearchProvider(Provider):
         type: str = "",
         context: int = 0,  # accepted, ignored
         limit: int = 200,
+        patterns: list[str] | None = None,  # accepted, ignored (a content tally)
+        per_file: int = 8,                  # accepted, ignored (a content tally)
+        no_ignore: bool = False,            # accepted, ignored (the index decides what it holds)
         **kwargs: Any,
     ) -> list[dict]:
         # Out-of-scope path → raise so the chain falls through to grep.

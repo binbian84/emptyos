@@ -222,7 +222,13 @@ async function submit() {
     }
 
     try {
-        await EOS.post('/quick-action/api/add', { text: text, tag: tag });
+        var res = await EOS.post('/quick-action/api/add', { text: text, tag: tag });
+        // A refusal comes back in-band (a tag typed alone has no words);
+        // keep what was typed so it can be finished.
+        if (res && res.error) {
+            EOS_UI.toast('Not captured. ' + res.error, false);
+            return;
+        }
 
         document.getElementById('capture-text').value = '';
         document.getElementById('capture-text').style.height = '';

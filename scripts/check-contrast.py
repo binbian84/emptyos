@@ -37,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import theme_css  # noqa: E402 — sibling script, path set above
+from emptyos.sdk.theme_tokens import relative_luminance  # noqa: E402 — repo root set by theme_css
 
 THEME_CSS = theme_css.THEME_CSS
 
@@ -57,9 +58,13 @@ def _to_hex(rgb: tuple[float, float, float]) -> str:
 
 
 def _lum(hex_str: str) -> float:
-    r, g, b = (v / 255 for v in _to_rgb(hex_str))
-    f = lambda c: (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
-    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    # The one WCAG formula (emptyos/sdk/theme_tokens.py, already loaded through
+    # theme_css). Callers pass a resolved, composited #hex; anything else is a
+    # resolver bug, so it fails loudly instead of scoring as black.
+    lum = relative_luminance(hex_str)
+    if lum is None:
+        raise ValueError(f"not a hex colour: {hex_str!r}")
+    return lum
 
 
 def contrast(fg: str, bg: str) -> float:

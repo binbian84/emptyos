@@ -11,6 +11,7 @@ from pathlib import Path
 
 from emptyos.sdk import BaseApp, cli_command, web_route
 
+from . import applio_panel as _applio_panel
 from . import autopilot_panel as _autopilot_panel
 from . import product as _product
 
@@ -104,6 +105,11 @@ class SettingsApp(BaseApp):
     api_autopilot_revoke      = _autopilot_panel.api_autopilot_revoke
     api_autopilot_hold_revoke = _autopilot_panel.api_autopilot_hold_revoke
     api_autopilot_budget      = _autopilot_panel.api_autopilot_budget
+
+    # ── Applio on demand (extracted to applio_panel.py) ──
+    api_applio_status = _applio_panel.api_applio_status
+    api_applio_start  = _applio_panel.api_applio_start
+    api_applio_stop   = _applio_panel.api_applio_stop
 
     def _settings(self):
         return self.require("settings")

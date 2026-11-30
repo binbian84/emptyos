@@ -82,6 +82,14 @@ both; 05's accepted values are above. No general threshold has been set.
   `ffmpeg -framerate 24 -i o%04d.png …` (`composite.py:94`). Light passes are
   32-bit EXR (`scene.py:43`); plate renders 8-bit PNG (`push.py:47`); text and
   ink films 16-bit RGBA on transparent film (`build_note_text.py:29-35`).
+- **A frame sequence never outlives its encode.** Once the final picture is
+  encoded, delete its frames, but only after checking that the video holds
+  every one (same count and size, every frame ≥ 35 dB PSNR against its source),
+  and never frames with alpha, more than 8 bits or a palette, which an MP4
+  drops. This covers frames the current run rendered. Frames already on disk
+  from earlier work are the user's to approve, item by item. Kept frames from
+  finished shots filled 33 GB of one MV workspace (2026-11-24 storage
+  audit).
 - **Extracting frames:** pass `-fps_mode passthrough` (05 uses the older
   `-vsync 0`, `depth.py:22-23`). Without it, the image2 muxer writes 25 fps — a
   48-frame trim gave 49 PNGs (*verified*).

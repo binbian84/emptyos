@@ -10,8 +10,11 @@ from __future__ import annotations
 
 import os
 from datetime import UTC, datetime
+from pathlib import Path
 
+from emptyos.basepath import is_within_base
 from emptyos.sdk import BasePlugin
+from emptyos.sdk.utils import safe_path_segment
 
 try:
     import aiohttp
@@ -30,6 +33,9 @@ _TEST_DAEMON_ENV = ("EOS_SANDBOX_POOL_MEMBER", "EOS_DEMO_INSTANCE", "EOS_LAB_HOS
 # round trip, short enough that a stall cannot hold the event bus.
 TELEGRAM_TIMEOUT_S = 10
 
+# Vault-relative; overridden per machine by [plugins.notifications] vault_file.
+DEFAULT_VAULT_FILE = "00_Inbox/_eos-notifications.md"
+
 
 def _is_test_daemon() -> bool:
     return any(os.environ.get(name) == "1" for name in _TEST_DAEMON_ENV)
@@ -44,6 +50,7 @@ class NotificationsPlugin(BasePlugin):
         self._session = None
         self._token = ""
         self._chat_id = ""
+        self._warned_vault_file = False
 
     async def connect(self):
         token = os.environ.get(self.config("bot_token_env", "TELEGRAM_BOT_TOKEN"), "")
@@ -99,13 +106,45 @@ class NotificationsPlugin(BasePlugin):
         if telegram and self._telegram_available:
             await self._send_telegram(message, emoji)
 
+    def _vault_file(self, vault: Path) -> Path | None:
+        """The note this machine appends to, or None for no vault copy.
+
+        ``[plugins.notifications] vault_file`` is a machine fact: two daemons
+        sharing one synced vault must not append to the same note, or the sync
+        tool keeps a conflict copy each time both write between syncs (eight
+        in three days, 2026-11-27). Set it per machine; an empty string turns
+        the vault copy off.
+
+        A vault-relative ``.md`` path of plain segments (``safe_path_segment``:
+        letters, digits, ``._-``; no spaces). Anything else, or a path that
+        resolves outside the vault through a link, turns the vault copy OFF
+        rather than falling back to the default: the default is the note the
+        other machine writes, so falling back would bring the conflicts back.
+        """
+        raw = self.config("vault_file", DEFAULT_VAULT_FILE)
+        raw = (DEFAULT_VAULT_FILE if raw is None else str(raw)).strip().replace("\\", "/")
+        if not raw:
+            return None
+        parts = raw.split("/")
+        target = vault.joinpath(*parts)
+        if (not raw.endswith(".md") or not all(seg and safe_path_segment(seg) == seg for seg in parts)
+                or not is_within_base(target, vault)):
+            if not self._warned_vault_file:
+                self._warned_vault_file = True
+                print(f"[Notifications] vault_file {raw!r} is not a plain .md path inside "
+                      "the vault; notifications are not written to the vault")
+            return None
+        return target
+
     def _append_to_vault(self, line: str):
         """Append notification to vault file (O(1), no read required)."""
         vault_path = self.kernel.config.notes_path
         if not vault_path:
             return
-        notif_file = vault_path / "00_Inbox" / "_eos-notifications.md"
         try:
+            notif_file = self._vault_file(Path(vault_path))
+            if notif_file is None:
+                return
             notif_file.parent.mkdir(parents=True, exist_ok=True)
             if not notif_file.exists():
                 notif_file.write_text("# EmptyOS Notifications\n\n", encoding="utf-8")

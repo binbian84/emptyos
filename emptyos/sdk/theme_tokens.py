@@ -56,6 +56,58 @@ def parse_themes(css: str) -> dict[str, dict[str, str]]:
     }
 
 
+_DARK_SCHEME = re.compile(r"color-scheme\s*:\s*dark\b")
+# A theme's own block opens a line. Anchoring keeps a nested
+# `@media (…) { .theme-eos { … } }` or an indented rule from being read as it.
+_TOP_THEME_BLOCK = re.compile(r"^\.theme-([a-z0-9-]+)\s*\{([^{}]*)\}", re.IGNORECASE | re.MULTILINE)
+
+
+def theme_schemes(css: str | None = None) -> dict[str, str]:
+    """{theme_id: "dark" | "light"}, read from each top-level `.theme-<name>` block.
+
+    A theme is dark when one of its own blocks declares `color-scheme: dark`
+    (six do); every other theme is light. A rule that merely starts with the
+    theme's class (`.theme-eos a { … }`) is not the theme block and is not read.
+    """
+    out: dict[str, str] = {}
+    for m in _TOP_THEME_BLOCK.finditer(blank_comments(css if css is not None else load())):
+        if _DARK_SCHEME.search(m.group(2)):
+            out[m.group(1)] = "dark"
+        else:
+            out.setdefault(m.group(1), "light")
+    return out
+
+
+_RGB = re.compile(r"rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)")
+
+
+def relative_luminance(colour: str) -> float | None:
+    """WCAG 2.x relative luminance of a `#rgb`, `#rrggbb` or `rgb(…)` literal.
+
+    None for anything else (a var(), a name, hsl()), so a caller decides what
+    an unreadable colour means instead of getting a made-up number.
+    """
+    c = (colour or "").strip().lower()
+    if c.startswith("#") and len(c) in (4, 7):
+        h = c[1:] if len(c) == 7 else "".join(ch * 2 for ch in c[1:])
+        try:
+            rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+        except ValueError:
+            return None
+    else:
+        m = _RGB.match(c)
+        if not m:
+            return None
+        rgb = [min(255, int(g)) for g in m.groups()]
+
+    def lin(v: int) -> float:
+        s = v / 255
+        return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (lin(v) for v in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
 def parse_root(css: str) -> dict[str, str]:
     """`:root` / `html` / `body` blocks → {token: raw_value} (merged)."""
     out: dict[str, str] = {}

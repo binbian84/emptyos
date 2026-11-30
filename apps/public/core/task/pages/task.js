@@ -530,14 +530,22 @@
     function renderFocus(items) {
       var el = document.getElementById('focus-section');
       if (!items || !items.length) { el.innerHTML = ''; return; }
+      var today = taskDateKey(new Date());
       el.innerHTML = '<div class="eos-section-title">Focus — Top 3 Priority</div>' +
         items.map(function(t) {
-          return '<div class="focus-card">' +
-            '<div class="focus-score">' + t.focus_score + '</div>' +
+          var why = TaskFocusCard.reason(t, today);
+          return '<div class="focus-card" title="Urgency score ' + escAttr(String(t.focus_score)) +
+              ' (higher ranks first)">' +
+            '<div class="task-cb" role="button" tabindex="0" aria-label="Complete: ' + escAttr(t.text) + '" ' +
+              'title="Click to complete · right-click to complete with a note" ' +
+              'onclick="toggleTask(' + EOS_UI.jsArg(t.file) + ',' + Number(t.line) + ',' + EOS_UI.jsArg(t.text) + ',this)" ' +
+              'oncontextmenu="event.preventDefault();openCompleteNote(' +
+                EOS_UI.jsArg({ file: t.file, line: t.line, text: t.text }) + ',this);return false"></div>' +
             '<div class="focus-text">' +
-              '<div class="task-name">' + esc(t.text) + '</div>' +
-              '<div class="task-meta">' + EOS.noteActions(t.file) + (t.due ? ' &middot; Due ' + t.due : '') + '</div>' +
+              '<div class="task-name eos-personal">' + esc(t.text) + '</div>' +
+              '<div class="task-meta">' + projectBadge(t.file) + EOS.noteActions(t.file) + '</div>' +
             '</div>' +
+            '<span class="task-due ' + why.cls + '">' + esc(why.label) + '</span>' +
           '</div>';
         }).join('');
     }
@@ -1018,12 +1026,14 @@
     // ----- Toggle -----
     async function toggleTask(file, line, text, cbEl) {
       cbEl.classList.add('done');
-      var row = cbEl.closest('.task-item');
+      var row = cbEl.closest('.task-item, .focus-card');
 
       playDone();
       confetti(cbEl);
 
-      setTimeout(function() { row.classList.add('completing'); }, 200);
+      // Kept so a failure answered inside 200 ms cannot fade the row after the
+      // catch below has restored it (a Focus card stayed at opacity 0).
+      var fade = setTimeout(function() { if (row) row.classList.add('completing'); }, 200);
 
       try {
         var res = await EOS.post('/task/api/toggle', { file: file, line: line, text: text });
@@ -1034,11 +1044,14 @@
           if (document.querySelector('.eos-tab[data-tab="calendar"].active')) renderCalendar();
         }, 500);
       } catch (e) {
+        clearTimeout(fade);
         cbEl.classList.remove('done');
-        row.classList.remove('completing');
+        if (row) row.classList.remove('completing');
         showToast('Failed to toggle task' + (e && e.message ? ': ' + e.message : ''), 'err');
-        // Likely a stale index (line moved / file renamed) — re-pull the list.
+        // Likely a stale index (line moved / file renamed) — re-pull the list
+        // and the Focus cards, which loadTasks does not redraw.
         loadTasks();
+        loadFocus();
       }
     }
 
@@ -1048,7 +1061,7 @@
     function openCompleteNote(task, btnEl) {
       EOS_UI.completeTaskWithNote(task, {
         onSuccess: function(res) {
-          var row = btnEl ? btnEl.closest('.task-item') : null;
+          var row = btnEl ? btnEl.closest('.task-item, .focus-card') : null;
           var cbEl = row ? row.querySelector('.task-cb') : null;
           setTaskListBusy(true);
           if (cbEl) cbEl.classList.add('done');

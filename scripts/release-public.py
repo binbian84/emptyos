@@ -185,6 +185,9 @@ PUBLIC_DOC_DROP = [
     # a dated whole-tree audit, and the earthing pilot's conformance preflight.
     "docs/DESIGN-SYSTEM-AUDIT-2026-11-05.md",
     "docs/EARTHING-PILOT-PREFLIGHT-2026-10-14.md",
+    # Same kind, held at v0.9.3 (2026-12-01): it names apps that never ship,
+    # which the held-IP gate does not look for.
+    "docs/UI-AUDIT-2026-11-28.md",
     # The owner's personal career tooling, found shipping by the v0.9.0 public
     # privacy audit (2026-11-28): saved model answers captured from the real vault
     # (job-application history among them), the job-search campaign prompt, the
@@ -361,6 +364,35 @@ def verify_clean_tree() -> None:
             "the public snapshot must reflect a stable state."
         )
     print("    OK: clean tree")
+
+
+def verify_version_sync(tag: str) -> None:
+    """Refuse a release whose tag, `release.toml` and `pyproject.toml` disagree.
+
+    `check_version_sync.py` is a preflight row, and preflight rows do not run on
+    this path, so v0.9.0-v0.9.2 shipped with `pyproject.toml` still at 0.8.1 and
+    the gate red the whole time. Run it here, before the slow scans. The tag is
+    the third copy: a forgotten bump would otherwise tag v0.9.3 on a tree whose
+    MANIFESTs and About panel say 0.9.2.
+    """
+    step("Verify the tag, release.toml and pyproject.toml carry one version")
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from check_common import load_by_path  # lazy, like rmtree_force's import
+
+    chk = load_by_path("_relpub_check_version_sync", "scripts/check_version_sync.py")
+    hits = chk.findings(ROOT)
+    if hits:
+        fail(
+            "version drift: " + "; ".join(h["detail"] for h in hits)
+            + ". Run `python scripts/bump_version.py <version>`, which sets both."
+        )
+    version = chk.release_version(ROOT)
+    if tag != f"v{version}":
+        fail(
+            f"tag {tag} does not match release.toml's {version}. Bump first "
+            f"(`python scripts/bump_version.py {tag.removeprefix('v')}`), or release v{version}."
+        )
+    print(f"    OK: {tag} in release.toml and pyproject.toml")
 
 
 def run_scans(target_dir: Path | None = None) -> None:
@@ -2102,6 +2134,7 @@ def main() -> None:
         print("  [DRY RUN — no push will happen]")
 
     verify_clean_tree()
+    verify_version_sync(args.version)
     run_scans()  # working tree
     run_clickable_audit()  # only against live daemon — skipped if unreachable
     run_kb_alignment_audit()  # needs the mounted vault — skipped if unconfigured

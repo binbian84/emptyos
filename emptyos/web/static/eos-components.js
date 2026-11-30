@@ -1708,13 +1708,16 @@ var EOS_UI = {
         // exist, and 382 of these across 107 KB notes rendered as raw syntax.
         // Runs AFTER the image rules, so ![alt](url) is already consumed.
         text = text.replace(LINK_RE, function(_, label, raw, title) {
-            var href = (raw || '').trim();
-            // A note is content, not a script host. A browser drops control
-            // characters and spaces from a URL before it reads the scheme, so
-            // "\x01javascript:" runs as javascript: — test the scheme the way
-            // the browser will see it, not as written.
-            if (/^(?:javascript|vbscript|data):/i.test(href.replace(/[\x00-\x20\x7f]+/g, ''))) return _ph(EOS_UI.esc(label));
-            var external = /^(?:https?:)?\/\//i.test(href) || /^mailto:/i.test(href);
+            // A note links to this site, to a web page written out as
+            // http(s)://, or to mailto:/tel:. Every other address (another
+            // app's scheme, a drive path, file:, a chat export's computer://)
+            // shows its label as text: most open nothing from a web page, and
+            // the rest launch software outside the browser. Fails closed with
+            // an eos.js that predates safeHref (a stale cached copy).
+            var href = (window.EOS && EOS.safeHref) ? EOS.safeHref((raw || '').trim(), {mailto: true, tel: true}) : '';
+            if (!href) return _ph(EOS_UI.esc(label));
+            // mailto:/tel: hand off to another program; a new tab would be left empty.
+            var external = /^https?:/i.test(href);
             return _ph('<a class="obs-link" href="' + EOS_UI.escAttr(href) + '"'
                 + (external ? ' target="_blank" rel="noopener noreferrer"' : '')
                 + (title ? ' title="' + EOS_UI.escAttr(title) + '"' : '')

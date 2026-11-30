@@ -881,6 +881,11 @@
     EOS.post('/quick-action/api/add', body).then(function(res) {
       btn.disabled = false;
       btn.textContent = 'Capture';
+      // A refusal comes back in-band; keep the box open with what was typed.
+      if (res && res.error) {
+        if (window.EOS_UI) EOS_UI.toast('Not captured. ' + res.error, false);
+        return;
+      }
       _capToggle();
       _capSelectedTag = '';
       document.querySelectorAll('.cap-tag').forEach(function(t) { t.classList.remove('active'); });
@@ -1411,13 +1416,9 @@
 
   function _esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
   function _escAttr(s) { return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-  // Allow only navigable web/mail schemes (incl. in-app relative paths, which
-  // resolve to the page origin). Rejects javascript:/data:/vbscript:/unknown.
+  // This site's addresses, http(s) written out, or mailto: (EOS.safeHref in
+  // eos.js). Rejects javascript:/data:/vbscript:/unknown.
   function _safeUrl(href) {
-    try {
-      var u = new URL(href, location.href);
-      if (u.protocol === 'http:' || u.protocol === 'https:' || u.protocol === 'mailto:') return u.href;
-    } catch (e) {}
-    return null;
+    return EOS.safeHref(href, {mailto: true}) || null;
   }
 })();

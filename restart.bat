@@ -2,9 +2,9 @@
 setlocal
 
 REM Detect elevation up front. We do NOT self-elevate unconditionally — that
-REM would force a UAC prompt on every restart and push the daemon into a
+REM would force a UAC prompt on every restart and push the restart into a
 REM separate elevated console, breaking the WezTerm in-tab cockpit (Ctrl+Shift+R
-REM runs the daemon in the foreground of its tab). Instead we try a normal kill
+REM follows the daemon's output in its tab). Instead we try a normal kill
 REM first and only relaunch as admin if the daemon SURVIVES it (it was running
 REM elevated and a non-elevated taskkill couldn't reach it — the WinError 10048
 REM case). `net session` returns errorlevel 0 only when already elevated.
@@ -32,7 +32,7 @@ REM (one UAC prompt) so the kill can land; the elevated copy re-runs from the
 REM top. When already elevated we skip this and the port-free guard below
 REM force-kills the listener by PID. The common case (a non-elevated daemon)
 REM frees the port here and never elevates, so a WezTerm Ctrl+Shift+R keeps
-REM running the daemon in-tab with no UAC prompt.
+REM its output in-tab with no UAC prompt.
 REM "Still held" is asked of the port itself, not only of netstat: on this
 REM machine netstat has shown a live daemon with no LISTENING row and an
 REM elevated one as PID 0, so the check passed and the admin relaunch never
@@ -135,8 +135,8 @@ REM session starts clean. The watchdog re-writes the flag only on a real
 REM mid-runtime wedge.
 if exist data\wedge-alert.flag del data\wedge-alert.flag >nul 2>nul
 
-REM Daemon watchdog — separate window so Ctrl+C of the main daemon below
-REM doesn't take it down with the same console group. Watchdog has its own
+REM Daemon watchdog — separate window so a Ctrl+C in this tab doesn't take it
+REM down with the same console group. Watchdog has its own
 REM boot-grace: it won't capture evidence until the daemon has been healthy
 REM at least once, so the 70-80s boot window won't trip a false positive.
 REM Next restart.bat kills + relaunches it (it's python.exe, so the taskkill
@@ -180,10 +180,20 @@ if not errorlevel 1 (
     start "EmptyOS Watchdog" /min cmd /c python scripts\daemon_watchdog.py --restart
 )
 
-REM Probe :9000/:9001/:9100 in the background while the foreground daemon
-REM boots. Results print into this console; :9001 is optional and never makes
+REM Probe :9000/:9001/:9100 in the background while the daemon boots.
+REM Results print into this console; :9001 is optional and never makes
 REM the restart fail. The main daemon's plugins own restoration of both sidecars.
 start "" /b python scripts\restart_health_check.py
 
-REM Main daemon (foreground; Ctrl+C triggers graceful plugin child shutdown).
-python -m emptyos start
+REM Main daemon, started DETACHED from this terminal. It used to run in the
+REM foreground here, which made it a child of the terminal: when WezTerm crashed
+REM twice on 2026-11-28 the daemon died with it and wrote nothing. The launcher
+REM starts it with no console and outside the terminal's job, then prints its
+REM output (data\daemon-console.log) in this tab. Ctrl+C here stops following,
+REM not the daemon; stop.bat or the next restart.bat stops it. Builds that ship
+REM without the launcher fall back to the old foreground start.
+if exist scripts\start_daemon_detached.py (
+    python scripts\start_daemon_detached.py
+) else (
+    python -m emptyos start
+)

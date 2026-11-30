@@ -129,11 +129,7 @@ class WeatherApp(BaseApp):
         lat, lng, _ = self._global_location()
         if not lat or not lng:
             return ""
-        try:
-            same = (round(float(lat), 4), round(float(lng), 4)) == (
-                round(float(saved.get("lat")), 4), round(float(saved.get("lon")), 4))
-        except (TypeError, ValueError):
-            return ""
+        same = self._loc_key(lat, lng) == self._loc_key(saved.get("lat"), saved.get("lon"))
         return str(saved.get("label") or "").strip() if same else ""
 
     def _owm_config(self) -> dict:

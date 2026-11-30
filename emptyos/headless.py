@@ -46,9 +46,11 @@ as a keyword), so ``create_subprocess_exec`` is covered by the same patch. A
 caller that DID choose — ``CREATE_NEW_CONSOLE``, ``DETACHED_PROCESS`` or
 ``CREATE_NO_WINDOW`` already present — is left alone.
 
-The guard is a no-op when the process has a console (a ``restart.bat``
-foreground daemon, a developer shell, a ``CREATE_NO_WINDOW`` member):
-children inherit that console and never open a window anyway.
+The guard is a no-op when the process has a console (a daemon started by
+hand in a developer shell, a ``CREATE_NO_WINDOW`` member): children inherit
+that console and never open a window anyway. The daemon ``restart.bat``
+starts has none since 2026-11-29 (``scripts/start_daemon_detached.py``), so
+for it the guard is always active.
 
 Lives at the top level rather than under ``emptyos/sdk/`` for the same reason
 as ``nethost.py`` and ``proactor_guard.py``: it must be importable at the very

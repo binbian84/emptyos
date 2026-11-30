@@ -36,6 +36,10 @@ BACKLINKS_WAIT_S = 6.0
 BACKLINKS_KEEP_S = 120.0
 
 INDEX_UNAVAILABLE = "vault index unavailable — is a vault mounted?"
+# Notes a record-notes search reads back at most; past it the answer says
+# `truncated`. A record's address is specific, so a vault holding more notes
+# that name one record than this is not expected; the cap bounds the re-read.
+RECORD_NOTES_LIMIT = 200
 _IMAGE = re.compile(r"!\[\[([^\]|]+?)(?:\|[^\]]+)?\]\]|!\[([^\]]*)\]\(([^)\s]+)\)", re.I)
 _WIKI = re.compile(r"\[\[([^\]|]+?)(?:\|([^\]]+))?\]\]")
 _MD_LINK = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)\s]+)\)")
@@ -136,7 +140,67 @@ class NotebookApp(BaseApp):
         except Exception as e:  # deleted or unreadable since the index saw it
             return {"error": f"could not read {rel}: {e}"}
         links = listing.outgoing_links(text, *listing.build_lookup(paths), source=rel)
-        return {"path": rel, "links": links}
+        return {"path": rel, "links": links, "records": listing.app_record_links(text, self._record_prefixes())}
+
+    def _record_prefixes(self) -> dict[str, str]:
+        """Each enabled app's one-segment web prefix ("nutrition") → its app id.
+        Notebook's own is left out: its hash names a note, not a record."""
+        out: dict[str, str] = {}
+        for app_id, manifest in self.kernel.apps.enabled_manifests().items():
+            if app_id == "notebook":
+                continue
+            prefix = str(((manifest.provides or {}).get("web") or {}).get("prefix") or "").strip("/")
+            if prefix and "/" not in prefix:
+                out[prefix] = app_id
+        return out
+
+    async def record_notes(self, href: str = "") -> dict:
+        """Verb `notebook.record_notes`: the notes that link to one app record
+        ("/nutrition/#f5d57d18"), found when asked: a fixed-string search for
+        the address, then each hit re-read with the same rule the outgoing
+        list uses, so the two directions agree. The search reads files the
+        vault's .gitignore leaves out, as the vault index does.
+        {href, target, notes, truncated} or {error, unavailable}."""
+        prefixes = self._record_prefixes()
+        record = listing.parse_record_href(href if isinstance(href, str) else "", prefixes)
+        if record is None:
+            return {"error": "Give one app record address, such as /nutrition/#<id>."}
+        paths = self._note_paths()
+        if paths is None:
+            return {"error": INDEX_UNAVAILABLE, "unavailable": True}
+        root = Path(self.vault_root)
+        try:
+            hits = await self.search(record["href"], path=str(root), glob="*.md", mode="tally",
+                                     patterns=[record["href"]], case_insensitive=False, no_ignore=True,
+                                     limit=RECORD_NOTES_LIMIT)
+        except Exception as exc:  # no search provider, or it failed
+            log.info("record notes search failed for %s: %s", record["href"], exc)
+            return {"error": "the vault search is unavailable", "unavailable": True}
+        if not hits or not isinstance(hits[0], dict) or hits[0].get("tally") is not True:
+            reason = (hits[0].get("reason") if hits and isinstance(hits[0], dict) else "") or "no answer"
+            return {"error": f"the vault search could not run ({reason})", "unavailable": True}
+        known = set(paths)
+        prefix = str(root).replace("\\", "/").rstrip("/") + "/"
+        candidates = []
+        for hit in hits[1:]:
+            rel = str(hit.get("path") or "").replace("\\", "/")
+            rel = rel[len(prefix):] if rel.casefold().startswith(prefix.casefold()) else rel
+            if rel in known:
+                candidates.append(rel)
+
+        def confirm() -> list[str]:
+            kept = []
+            for rel in candidates:
+                try:
+                    text = (root / rel).read_text(encoding="utf-8")
+                except (OSError, UnicodeError):
+                    continue
+                if any(r["href"] == record["href"] for r in listing.app_record_links(text, prefixes)):
+                    kept.append(rel)
+            return sorted(kept)
+
+        return {"href": record["href"], "target": record["target"], "notes": await asyncio.to_thread(confirm),
+                "truncated": len(hits) - 1 >= RECORD_NOTES_LIMIT}
 
     def _mobile_asset(self, note_path: str, raw: str) -> dict | None:
         """Resolve an image to one Vault file, never outside the mounted Vault."""
@@ -284,6 +348,10 @@ class NotebookApp(BaseApp):
         if not path:
             return {"error": "path is required"}
         return await self.outgoing(path)
+
+    @web_route("GET", "/api/record-notes")
+    async def api_record_notes(self, request):
+        return await self.record_notes(request.query_params.get("href", ""))
 
     @web_route("GET", "/api/mobile-note")
     async def api_mobile_note(self, request):

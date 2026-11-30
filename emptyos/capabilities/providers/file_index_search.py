@@ -368,6 +368,7 @@ class IndexedFileSearchProvider(Provider):
         limit: int = 200,
         patterns: list[str] | None = None,  # accepted, ignored (a content tally)
         per_file: int = 8,                  # accepted, ignored (a content tally)
+        no_ignore: bool = False,            # accepted, ignored (these never honour a .gitignore)
         sort: str = "",
         paths: list[str] | None = None,
         include_excluded: bool = False,

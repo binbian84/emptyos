@@ -4,7 +4,7 @@
 # Usage: python scripts/package-release.py <tier> [--check] [--platform=<name>]
 
 [release]
-version = "0.9.2"
+version = "0.9.3"
 
 # ── Platforms ─────────────────────────────────────────────────
 # Named deployment profiles. Plugins declare compatibility in
@@ -361,6 +361,15 @@ paths = [
     "scripts/check-personal.py",
     "scripts/check-branding.py",
     "scripts/restart_health_check.py",
+    "scripts/start_daemon_detached.py",
+    # restart.bat runs these too; free_daemon_port.py imports daemon_watchdog.py,
+    # which runs find_console_spawner.ps1 during a console storm.
+    # tests/test_unit_package_release.py fails if restart.bat names a script
+    # (or a script it runs imports one) that a build does not ship.
+    "scripts/free_daemon_port.py",
+    "scripts/daemon_watchdog.py",
+    "scripts/install_watchdog_task.ps1",
+    "scripts/find_console_spawner.ps1",
     "restart.bat",
     "service.bat",
     "tests/",

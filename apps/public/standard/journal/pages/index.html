@@ -26,7 +26,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-se
 
 /* Heatmap — visual rules ship in eos-components.css (.eos-hm-*).
    Only the journal-specific card wrap stays local. */
-.heatmap-wrap { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:16px; animation:cardIn 0.35s ease 0.1s both }
+.heatmap-wrap { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:16px; animation:cardIn 0.35s ease 0.22s both }
 
 /* Mood + Weather row */
 .mood-weather { display:flex; align-items:center; gap:8px; margin-bottom:16px; flex-wrap:wrap; animation:fadeDown 0.4s ease 0.15s both }
@@ -109,6 +109,9 @@ body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-se
    Dim via the muted token only: stacking opacity on top of --text-muted
    composited to ~1.7:1 in the dark themes (below every token floor). */
 .today-entry.is-auto .te-text { color:var(--text-muted) }
+/* A link in an entry keeps the entry's colour (a breadcrumb stays dim) and is
+   told apart by its underline, not by colour alone. */
+.te-text a { color:inherit; text-decoration:underline; text-underline-offset:2px }
 
 /* Related past entries (post-write nudge) */
 .related-entries { margin:0 0 16px; padding:12px; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg-surface) }
@@ -151,6 +154,7 @@ body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-se
 <script src="/static/eos.js"></script>
 <script src="/static/eos-components.js"></script>
 <script>EOS.nav('journal');</script>
+<script src="/journal/pages/journal-links.js"></script>
 <script>
 if(window.EOS&&EOS.registerActions){EOS.registerActions({go_today:function(){goToday()},select_mood:function(m){selectMood(m)},ai_reflect:function(){aiReflect()},do_search:function(q){var i=document.getElementById("search-input");if(i){i.value=q;doSearch()}},pin_entry:function(q){
     if(!q)return;var needle=String(q).toLowerCase();
@@ -192,14 +196,10 @@ if(window.EOS&&EOS.registerActions){EOS.registerActions({go_today:function(){goT
         <button class="btn-today" onclick="goToday()" title="Jump back to today">Today</button>
     </div>
 
-    <div class="extra-card" id="gallery-day" hidden style="margin-bottom:16px"></div>
+    <!-- Mood selector + Weather — the composer comes first: on a phone it
+         used to start two-thirds down, under the gallery and a 10-row heatmap
+         (front-end review item 8, 2026-11-30). -->
 
-    <!-- Heatmap -->
-    <div class="heatmap-wrap">
-        <div id="heatmap"></div>
-    </div>
-
-    <!-- Mood selector + Weather -->
     <div class="mood-weather" role="radiogroup" aria-label="Mood">
         <button class="mood-btn" data-mood="great" onclick="selectMood('great')" title="Mood: great">😊</button>
         <button class="mood-btn" data-mood="good" onclick="selectMood('good')" title="Mood: good">🙂</button>
@@ -227,6 +227,14 @@ if(window.EOS&&EOS.registerActions){EOS.registerActions({go_today:function(){goT
 
     <!-- Related past entries — populated after submit when an entry is rich enough to embed -->
     <div class="related-entries" id="related-entries" hidden></div>
+
+    <!-- Shown only when the day has photos, videos or linked media -->
+    <div class="extra-card" id="gallery-day" hidden style="margin-bottom:16px"></div>
+
+    <!-- Heatmap -->
+    <div class="heatmap-wrap">
+        <div id="heatmap"></div>
+    </div>
 
     <!-- Milestone + Three things -->
     <div class="extras">
@@ -448,7 +456,7 @@ async function showRelatedEntries(text) {
     var hits = (data && data.results) || [];
     if (!hits.length) return;
     var rows = hits.map(function(h){
-        var preview = (h.text || '').replace(/\s+/g, ' ').slice(0, 120);
+        var preview = journalPlainText(h.text, 120);
         return '<div class="related-row">'
           + '<span class="related-date">' + h.date + '</span>'
           + ' <span class="related-emoji">' + (h.emoji || '') + '</span>'
@@ -624,7 +632,7 @@ function doSearch() {
             } else {
                 wrap.innerHTML = rows.map(r => {
                     const first = (r.entries && r.entries[0]) || {};
-                    const snippet = (first.text || '').replace(/\s+/g, ' ').slice(0, 120);
+                    const snippet = journalPlainText(first.text, 120);
                     const more = (r.entries && r.entries.length > 1)
                         ? ` · ${r.entries.length} matches` : '';
                     return `
@@ -789,7 +797,7 @@ function renderTodayEntries(entries) {
         <div class="today-entry${e.auto ? ' is-auto' : ''}"${e.auto ? ' title="System breadcrumb"' : ''}>
             <span class="te-time">${esc(e.time || '')}</span>
             <span class="te-mood">${esc(e.emoji || '')}</span>
-            <span class="te-text eos-personal">${esc(e.text || '')}</span>
+            <span class="te-text eos-personal">${journalTextHtml(e.text || '')}</span>
         </div>
     `).join('');
 }
@@ -841,7 +849,9 @@ async function loadGalleryDay() {
         panel.innerHTML = '<div class="extra-label">Gallery for this day</div>' +
             '<a href="/media-gallery/?from=' + day + '&to=' + day + '">' + summary.photos + ' photos · ' + summary.videos + ' videos</a>' +
             (items ? '<ul>' + items + '</ul>' : '');
-        panel.hidden = false;
+        // "0 photos · 0 videos" links to an empty gallery; leave the card out,
+        // unless the index is still scanning and the 0 may not be final.
+        panel.hidden = !(summary.photos || summary.videos || items || summary.complete === false);
     } catch(e) { if (currentDate === date) panel.hidden = true; }
 }
 

@@ -7,7 +7,8 @@ name = "emptyos"
 # Keep in step with release.toml [release].version — that is the single source of
 # truth (package-release.py stamps it into every artifact's MANIFEST.json, and the
 # product's About panel reads it back). Pinned by tests/test_unit_package_release.py.
-version = "0.8.1"
+# Bump both at once with `python scripts/bump_version.py <version>`.
+version = "0.9.3"
 description = "A mind companion. Think and create with you, not for you. A personal AI-powered operating system — empty by default, infinite by design."
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
@@ -136,6 +137,7 @@ markers = [
     "dogfood: day-in-the-life narrative — uses EmptyOS like a real user",
     "skill_eval: layer 5 — prompt regression evals (requires EOS_SKILL_EVAL=1 + OPENAI_API_KEY, costs $)",
     "validation: cross-check against an independent third-party implementation (optional heavy dep)",
+    "timeout(seconds): per-test time limit, enforced only where pytest-timeout is installed; registered so collection with -W error passes without it",
 ]
 filterwarnings = [
     "ignore::DeprecationWarning",

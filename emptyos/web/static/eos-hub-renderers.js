@@ -25,23 +25,11 @@
   // ── URL / SVG safety (was hub.js-only; hub-life now shares it) ─────────
 
   // Reject javascript:/data:/vbscript: hrefs from panel contributors — escAttr
-  // escapes quotes but does NOT neuter a dangerous scheme. Allow relative URLs
-  // and explicit http(s) only. Used by hrefAttr + sanitizeSvg's href check.
+  // escapes quotes but does NOT neuter a dangerous scheme. The rule is
+  // EOS.safeHref (eos.js): this site's addresses, or http(s) written out.
+  // Used by hrefAttr + sanitizeSvg's href check.
   function safeUrl(url) {
-    if (!url) return '';
-    var s = String(url);
-    if (/^(\.\/|#|\?)/.test(s)) return s;               // ./relative, fragment, query
-    // Root-relative — but NOT protocol-relative (//host) or backslash-tricked
-    // (/\host), which leave the origin while masquerading as a local path.
-    if (s.charAt(0) === '/' && s.charAt(1) !== '/' && s.charAt(1) !== '\\') return s;
-    try {
-      var u = new URL(s, location.origin);
-      // Only bless an *explicitly* http(s)-schemed absolute URL. The literal
-      // scheme check rejects //host and /\host (which new URL would otherwise
-      // resolve to the origin's https scheme) and every non-web scheme.
-      if ((u.protocol === 'http:' || u.protocol === 'https:') && /^https?:\/\//i.test(s)) return s;
-    } catch (e) { /* unparseable, non-relative → reject */ }
-    return '';
+    return url ? EOS.safeHref(String(url)) : '';
   }
 
   function hrefAttr(url) {

@@ -9,10 +9,11 @@ rule 4). Owns everything about pushing a built site to a host:
     (`_resolve_static_source`, `_validate_static_mirror_source`,
     `_ensure_static_mirror_clone`, `_mirror_to_site_dir`,
     `_deploy_static_mirror`). The non-force-push invariant is pinned by
-    tests/test_sys_publish.py::test_no_force_flag_in_deploy_path.
+    tests/test_unit_publish_static_mirror.py::test_no_force_flag_in_deploy_path.
   * `deploy_firebase` — Firebase Hosting.
-  * `_run_git` (subprocess wrapper) + `_chatbot_refresh_after_deploy`
-    (post-deploy corpus cache bust).
+  * `_run_git` (subprocess wrapper), `_unpushed_commit` (a commit an
+    interrupted deploy left unpushed still gets pushed, without force) +
+    `_chatbot_refresh_after_deploy` (post-deploy corpus cache bust).
   * the `/api/deploy` + `/api/deploy/firebase` web routes.
 
 Note `_validate_static_mirror_source` is also called by `build()` (which
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
 #   _new_posts_since_deploy       = _deploy._new_posts_since_deploy
 #   _chatbot_refresh_after_deploy = _deploy._chatbot_refresh_after_deploy
 #   _run_git                      = _deploy._run_git
+#   _unpushed_commit              = _deploy._unpushed_commit
 #   _resolve_static_source        = _deploy._resolve_static_source
 #   _validate_static_mirror_source= _deploy._validate_static_mirror_source
 #   _ensure_static_mirror_clone   = _deploy._ensure_static_mirror_clone
@@ -160,12 +162,19 @@ async def deploy(self, site: dict | None = None) -> dict:
         site_dir, "commit", "-m", f"publish: {today}",
         env=_date_only_commit_env(today),
     )
+    push_args = ["push", "-u", "origin", "gh-pages", "--force"]
     if code != 0 and "nothing to commit" in (out + err).lower():
-        return {"status": "nothing_changed", "message": "Site already up to date."}
+        pending = await self._unpushed_commit(site_dir, "gh-pages")
+        if "error" in pending:
+            return {"error": pending["error"]}
+        if not pending["push"]:
+            return {"status": "nothing_changed", "message": "Site already up to date."}
+        # An earlier deploy committed but never pushed. Push it without force:
+        # it is ahead of the remote, and a deploy that lands on the remote in
+        # the meantime then refuses the push instead of being overwritten.
+        push_args = ["push", "-u", "origin", "gh-pages"]
 
-    out, err, code = await self._run_git(
-        site_dir, "push", "-u", "origin", "gh-pages", "--force"
-    )
+    out, err, code = await self._run_git(site_dir, *push_args)
     if code != 0:
         return {"error": f"Push failed: {err}"}
 
@@ -237,6 +246,47 @@ async def _run_git(
         stderr.decode(errors="replace"),
         proc.returncode or 0,
     )
+
+
+async def _unpushed_commit(self, site_dir: Path, branch: str) -> dict:
+    """Does local `branch` hold a commit origin's `branch` lacks?
+
+    A deploy cut off between its commit and its push leaves the commit only
+    here. The next deploy then has nothing to commit, and used to stop at that
+    point and report the site up to date while the remote stayed old (a daemon
+    restart mid-deploy, 2026-11-29).
+
+    Returns `{"push": True}` only when the local branch is strictly ahead of
+    the remote's, or the remote has no such branch yet; `{"push": False}` when
+    they are equal, when there is no local branch, or when the remote moved on
+    or diverged (another machine's deploy, which is left alone); and
+    `{"error": …}` when the remote cannot be asked, rather than guessing.
+    The caller pushes the result without force, so a remote that moves after
+    this check refuses the push instead of being overwritten.
+    """
+    ref = f"refs/heads/{branch}"
+    local, _, code = await self._run_git(site_dir, "rev-parse", "--verify", "--quiet", ref)
+    if code != 0:
+        return {"push": False}  # nothing committed on this branch
+    local = local.strip()
+    out, err, code = await self._run_git(
+        site_dir, "ls-remote", "origin", ref, env={"GIT_TERMINAL_PROMPT": "0"}
+    )
+    if code != 0:
+        return {"error": f"Could not reach the remote to check for an unpushed deploy: {err.strip()}"}
+    # ls-remote matches the pattern against the END of each ref name, so a ref
+    # like refs/heads/x/refs/heads/<branch> also prints: take the exact name.
+    remote = next((ln.split()[0] for ln in out.splitlines()
+                   if len(ln.split()) == 2 and ln.split()[1] == ref), "")
+    if not remote:
+        return {"push": True}  # the branch does not exist on the remote yet
+    if remote == local:
+        return {"push": False}
+    # A remote commit that is an ancestor of ours is already in this clone; a
+    # remote commit we do not have (another machine's deploy) makes this exit
+    # non-zero, which is the answer: do not push.
+    _, _, code = await self._run_git(site_dir, "merge-base", "--is-ancestor", remote, local)
+    return {"push": code == 0}
 
 
 # --- Static-mirror mode (mode == "static-mirror") -----------
@@ -408,13 +458,18 @@ async def _deploy_static_mirror(self, site: dict) -> dict:
         site_dir, "commit", "-m", f"publish: {today}",
         env=_date_only_commit_env(today),
     )
-    if code != 0 and "nothing to commit" in (out + err).lower():
-        return {
-            "status": "nothing_changed",
-            "message": "Site already up to date.",
-            "mirror": mirror,
-        }
-    if code != 0:
+    nothing_new = code != 0 and "nothing to commit" in (out + err).lower()
+    if nothing_new:
+        pending = await self._unpushed_commit(site_dir, branch)
+        if "error" in pending:
+            return {"error": pending["error"], "mirror": mirror}
+        if not pending["push"]:
+            return {
+                "status": "nothing_changed",
+                "message": "Site already up to date.",
+                "mirror": mirror,
+            }
+    if code != 0 and not nothing_new:
         return {"error": f"git commit failed: {err.strip()}", "mirror": mirror}
 
     # Step 4: push. Never force-push on static-mirror — would clobber

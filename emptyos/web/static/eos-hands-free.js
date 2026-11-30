@@ -1678,7 +1678,9 @@
             .catch(function(err) { return {ok: false, reason: String(err)}; })
             .then(function(res) {
                 lastFired = p;
-                logDispatch(p, (res && res.ok !== false) ? 'fired' : 'failed');
+                // An app refuses in-band ({error}) as often as with ok:false.
+                var ok = !!res && res.ok !== false && !res.error;
+                logDispatch(p, ok ? 'fired' : 'failed');
                 // Q&A: leave the answer card up for the user to read / re-read; no toast,
                 // no undo window. The user closes it explicitly or via Closed_Fist.
                 // Read: startReading took over the state machine — don't reset it.
@@ -1693,7 +1695,7 @@
                     return;
                 }
                 hideConfirmCard();
-                if (window.EOS_UI && p.intent !== 'no-match') EOS_UI.toast(p.intent, (res && res.ok !== false));
+                if (window.EOS_UI && p.intent !== 'no-match') EOS_UI.toast(p.intent, ok);
                 pendingIntent = null;
                 if (p.intent === 'no-match') { setState('idle'); return; }
                 // Enter undo window

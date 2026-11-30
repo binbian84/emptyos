@@ -20,6 +20,24 @@ TIMELESS_ENTRY_PATTERN = re.compile(r"^- (\S+)(?:\s+(.*))?$")
 # exposes `auto: True`. Absence ⇒ human-authored (the 50_Journal/ default).
 AUTHOR_MARKER = "<!--eos:ai-->"
 
+# A Markdown link in an entry, "[label](address)", never an image "![…](…)".
+# The address may hold one level of parentheses ("…/Foo_(bar)") and no space or
+# control character. Lengths are capped so a pasted run of "[" costs
+# milliseconds, not seconds. The day list renders a link from the same pattern
+# (pages/journal-links.js; tests/fixtures/journal_markdown_links.json holds
+# what both must find); a one-line preview shows every link as its label,
+# whether or not the day list would make it clickable.
+MARKDOWN_LINK = re.compile(
+    r"(?<!!)\[([^\]\n]{1,300})\]\(((?:[^()\x00-\x20\x7f]|\([^()\x00-\x20\x7f]*\)){1,2000})\)"
+)
+PREVIEW_CHARS = 120
+
+
+def entry_preview(text: str) -> str:
+    """One line of an entry for a list. Each link becomes its label before the
+    cut, so the preview never shows a link half-written ("[zero](/nutr")."""
+    return MARKDOWN_LINK.sub(r"\1", (text or "").strip())[:PREVIEW_CHARS]
+
 
 def _split_author_marker(text: str) -> tuple[str, bool]:
     """(clean_text, is_auto) — strip a trailing AUTHOR_MARKER if present."""

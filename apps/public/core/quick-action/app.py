@@ -14,6 +14,7 @@ from emptyos.sdk import BaseApp, cli_command, dimensions, parse_captures, web_ro
 from emptyos.sdk.capture_routes import apply_capture_direct
 
 _INLINE_TAG_RE = re.compile(r"(?:^|\s)#([A-Za-z][\w-]*)")
+NO_WORDS = "Add some words, not only a tag."
 
 # ── Plan & Run routing (output-shape split) ────────────────────────────────
 # An ambitious ask is one of two shapes, and they want different engines:
@@ -88,13 +89,15 @@ class QuickActionApp(BaseApp):
         return str(self.kernel.config.data_dir / "captures.md")
 
     async def add(self, text: str, tag: str = "") -> dict:
-        """Add a capture entry. Returns the entry dict.
+        """Add a capture entry. Returns the entry dict, or ``{"error"}`` when
+        no text is left once an inline tag is lifted out.
 
         Tag routing (``_TAG_ROUTE``): ``project`` tags (``dev``, ``bug``,
         ``dogfood``) and ``task`` skip the inbox and create a task; ``reminder``
         creates a reminder when its flag is on. ``app`` tags (``dharma``,
         ``study``) stay in the inbox and are routed at triage. Any route that
-        raises falls back to the inbox (logged), so the capture is never lost;
+        raises, or refuses in-band with ``{"error"}``, falls back to the inbox
+        (logged), so the capture is never lost;
         a kind with no branch here raises and falls back the same way.
 
         Ambient tag routing: a tag of ``canvas`` or ``canvas/<board_id>`` also
@@ -102,6 +105,11 @@ class QuickActionApp(BaseApp):
         inbox — user can dismiss manually).
         """
         text, tag = _hoist_inline_tag(text, tag)
+        # A capture of only tags ("#dev", "#dev #urgent") has no words once
+        # they are set aside. Routed, the receiver refused it or filed a task
+        # named "#urgent"; kept, it was an inbox line with no words.
+        if not _INLINE_TAG_RE.sub("", text or "").strip():
+            return {"error": NO_WORDS}
         now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
         dimension = _resolve_dimension(text, tag)
         entry = {"text": text, "tag": tag, "dimension": dimension, "timestamp": now}
@@ -127,19 +135,24 @@ class QuickActionApp(BaseApp):
                 kind, target, text_transform = route
                 routed_text = text_transform(text) if text_transform else text
                 if kind == "project":
-                    await self.call_app(
+                    result = await self.call_app(
                         "projects", "add_task_to_project",
                         project_id=target, text=routed_text,
                     )
                 elif kind == "task":
-                    await self.call_app("task", "add", text=routed_text)
+                    result = await self.call_app("task", "add", text=routed_text)
                 elif kind == "reminder":
                     # No due extracted in v1 — creates an active reminder the
                     # user dates on /reminders/. reminders is a personal app;
                     # the outer try/except falls back to inbox if it's absent.
-                    await self.call_app("reminders", "add", text=routed_text, due="")
+                    result = await self.call_app("reminders", "add", text=routed_text, due="")
                 else:
                     raise RuntimeError(f"unknown route kind {kind!r}")
+                # projects and reminders refuse in-band ({"error": ...}) rather
+                # than raising. Today they refuse only empty text, which the
+                # check above stops; a refusal is a failed route either way.
+                if isinstance(result, dict) and result.get("error"):
+                    raise RuntimeError(f"{target} refused: {result['error']}")
                 entry["routed_to"] = target
                 entry["project_name"] = self._ROUTE_NAMES.get(target, target)
                 await self.emit("capture:saved", entry)
@@ -201,7 +214,8 @@ class QuickActionApp(BaseApp):
 
     async def voice_capture(self, text: str) -> dict:
         """Voice intent — save a one-liner to the inbox. Tag inferred later."""
-        await self.add(text, "")
+        if (await self.add(text, "")).get("error"):
+            return {"say": "There was nothing to save."}
         return {
             "say": "Saved to inbox.",
             "link": {"text": "Open inbox", "href": "/quick-action/"},
@@ -210,11 +224,17 @@ class QuickActionApp(BaseApp):
     @cli_command("quick-action", help="Quick-action: type/speak intent, agent does it")
     async def cmd_quick_action(self, text: str, tag: str = ""):
         entry = await self.add(text, tag)
+        if entry.get("error"):
+            self.print_rich(f"[red]Not captured:[/red] {entry['error']}")
+            return
         self.print_rich(f"[green]Captured:[/green] {entry['text']}")
 
     @cli_command("capture", help="(alias of quick-action)")
     async def cmd_capture(self, text: str, tag: str = ""):
         entry = await self.add(text, tag)
+        if entry.get("error"):
+            self.print_rich(f"[red]Not captured:[/red] {entry['error']}")
+            return
         self.print_rich(f"[green]Captured:[/green] {entry['text']}")
 
     async def list_captures(self, limit: int = 50) -> list[dict]:
@@ -267,6 +287,11 @@ class QuickActionApp(BaseApp):
         apps (hub smart-bar routing) can reuse it via call_app."""
         if not text:
             return {"error": "text required"}
+        # A tag the user typed is explicit intent and beats the classifier
+        # (the inbox page applies the same order). It also keeps one input
+        # from being refused when the model is down and filed when it is up.
+        if _INLINE_TAG_RE.search(text):
+            return await self.add(text, "")
         # Fall back to a plain capture (with inline-#tag extraction) when
         # no think provider is available, so AI-offline doesn't 500 the
         # whole inbox surface.

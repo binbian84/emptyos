@@ -7,6 +7,11 @@ import re
 from html import escape
 from pathlib import Path
 
+# A BCP 47 language tag as a WebVTT header or a <track srclang> may carry it.
+# generate_vtt writes only a value this accepts; a reader of such a file holds
+# a claimed language to the same rule.
+LANGUAGE_TAG = re.compile(r"[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*")
+
 
 def caption_seconds(raw: object) -> float | None:
     """Decode a numeric subtitle timestamp without manufacturing a zero on missing data."""
@@ -127,7 +132,7 @@ def generate_vtt(timings: list[dict], output_path: str | Path, *, speaker_labels
     the same cues with or without both.
     """
     lines = ["WEBVTT"]
-    if language and re.fullmatch(r"[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*", language):
+    if language and LANGUAGE_TAG.fullmatch(language):
         lines.append(f"Language: {language}")
     lines.append("")
     if note:

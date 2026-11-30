@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from urllib.parse import unquote
 
 from emptyos.sdk.markdown_render import strip_code
 from emptyos.sdk.utils import (
@@ -106,3 +107,44 @@ def outgoing_links(
             continue  # the only note it names is this one
         out.append({"target": target, "paths": paths})
     return out
+
+
+# A link to one record in an app: "/<prefix>/#<id>", the shape BaseApp.record_link
+# writes ("/nutrition/#f5d57d18", "/recipes/#tomato-%E7%95%AA%E8%8C%84": the id
+# percent-encoded). Not part of a longer path, a URL or a drive path: no ASCII
+# letter, digit, "_", "/", ":" or "~" before it. The boundary is ASCII on
+# purpose, since `\w` matches Chinese and a link typed straight after Chinese
+# text (早餐/nutrition/#…) is the usual case. The id is taken greedily; the
+# caller drops a sentence's closing "." and refuses an id that runs on into
+# a further path or hash.
+_RECORD_LINK = re.compile(r"(?<![A-Za-z0-9_/:~])/([a-z0-9][a-z0-9_-]*)/#([A-Za-z0-9_.%-]+)")
+
+
+def app_record_links(text: str, prefixes: dict[str, str]) -> list[dict]:
+    """Each distinct app record a note links to, by Markdown link or bare path.
+
+    ``prefixes`` maps an installed app's web prefix (without slashes,
+    "nutrition") to its app id; a path under any other first segment is not an
+    app record. Code spans and fences are ignored, as for wikilinks. Computed
+    from the note when asked and never stored: record links are many and often
+    short-lived, so an index of them would mostly hold stale entries.
+    """
+    seen: set[tuple[str, str]] = set()
+    out: list[dict] = []
+    body = strip_code(text or "")
+    for m in _RECORD_LINK.finditer(body):
+        segment, record = m.group(1), m.group(2).rstrip(".")
+        app = prefixes.get(segment)
+        if not app or not record or body[m.end():m.end() + 1] in ("/", "#") or (app, record) in seen:
+            continue
+        seen.add((app, record))
+        out.append({"target": f"{app}:{unquote(record)}", "app": app, "id": unquote(record),
+                    "href": f"/{segment}/#{record}"})
+    return out
+
+
+def parse_record_href(href: str, prefixes: dict[str, str]) -> dict | None:
+    """The one app record ``href`` names, exactly ("/nutrition/#f5d57d18"),
+    or None for anything else."""
+    found = app_record_links(href or "", prefixes)
+    return found[0] if len(found) == 1 and found[0]["href"] == (href or "").strip() else None

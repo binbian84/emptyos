@@ -263,7 +263,7 @@ def test_bridge_publishes_exactly_the_declared_names():
     assert main == {"shell_info", "start_daemon"}
     assert quick == {"shell_info", "hide", "open_main", "set_quick_height", "take_ime_selection", "apply_ime_selection",
                      "mark_ime_selection", "start_live_ime_review", "next_live_ime_check", "answer_live_ime_check",
-                     "stop_live_ime_review"}
+                     "stop_live_ime_review", "check_chinese"}
     assert main | quick == set(sc.BRIDGE_NAMES)
     assert main & quick == {"shell_info"}, "only the read-only verb is shared"
     functions = {f.__name__: f for f in shell.exposed()}
@@ -305,7 +305,7 @@ def test_each_window_is_handed_only_its_own_verbs(monkeypatch, tmp_path):
     assert published == [{"shell_info", "start_daemon"},
                          {"shell_info", "hide", "open_main", "set_quick_height", "take_ime_selection", "apply_ime_selection",
                           "mark_ime_selection", "start_live_ime_review", "next_live_ime_check", "answer_live_ime_check",
-                          "stop_live_ime_review"}]
+                          "stop_live_ime_review", "check_chinese"}]
     # The binding, not the comparison: message_allowed's quick branch needs a
     # truthy `quick_uid` to admit anything, so this is what makes the exposed
     # quick verbs reachable at all.
@@ -1619,6 +1619,12 @@ def test_a_nonsense_ceiling_gives_back_the_ordinary_band(ceiling):
     ("answer_live_ime_check", '[42,4294967296,[]]', None),
     ("answer_live_ime_check", '[42,2,"3:6"]', None),
     ("stop_live_ime_review", '[42]', (42,)),
+    ("check_chinese", '["接地电阻的侧量结果正常。"]', ("接地电阻的侧量结果正常。",)),
+    ("check_chinese", '["一段\\n二段\\t三"]', ("一段\n二段\t三",)),   # paragraphs may be checked together
+    ("check_chinese", '["a\\u0007b"]', None),        # other control characters are not text
+    ("check_chinese", '["  "]', None),
+    ("check_chinese", '[42]', None),
+    ("check_chinese", '["a","b"]', None),
     ("open_main", "[]", ()),                        # "just bring the window forward"
     ("open_main", '["/journal/"]', ("/journal/",)),
     ("open_main", '["//evil.example/x"]', None),    # protocol-relative reaches another origin

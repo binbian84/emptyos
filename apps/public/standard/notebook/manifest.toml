@@ -34,9 +34,20 @@ entry = "notebook"
 entity_source = "note_path"
 
 [requires]
-capabilities = ["read", "write"]
+# `search` finds the notes that link to an app record (record_notes).
+capabilities = ["read", "write", "search"]
 services = []
 events = []
 # `link` owns the vault-wide backlink index. Optional: without it the backlinks
 # panel says so and everything else works.
 optional_apps = ["link"]
+
+# Which notes link to one app record ("/nutrition/#<id>"), read when asked. A
+# read that changes nothing, so `stable`, like nutrition.meal_receipt.
+[[provides.verbs]]
+verb = "notebook.record_notes"
+method = "record_notes"
+summary = "The notes that link to one app record, such as a logged meal"
+args = { href = "string" }
+eligibility = "stable"
+surfaces = ["agent"]

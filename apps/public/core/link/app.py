@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
+import time
 from pathlib import Path
 
-from emptyos.sdk import BaseApp, cli_command, on_event, web_route
+from emptyos.sdk import BaseApp, atomic_write_text, cli_command, on_event, web_route
 
 from . import linkindex
 
@@ -34,6 +37,36 @@ ORPHAN_INSIGHT_USER_TMPL = (
 )
 
 
+_FINGERPRINT: str | None = None
+
+
+def _extract_fingerprint() -> str:
+    """Hash of the code that turns note text into link targets.
+
+    A saved link cache is trusted only when this matches, so a change to the
+    parser (here, or `strip_code` in the shared markdown module) re-parses the
+    vault instead of serving links the new code would not find. Hand-bumped
+    version numbers get forgotten; the source does not. Same idea as
+    VaultIndex's `_code_fingerprint`.
+    """
+    global _FINGERPRINT
+    if _FINGERPRINT is None:
+        from emptyos.sdk import markdown_render
+
+        h = hashlib.sha256()
+        for f in (linkindex.__file__, markdown_render.__file__):
+            h.update(Path(f).read_bytes())
+        _FINGERPRINT = h.hexdigest()[:16]
+    return _FINGERPRINT
+
+
+def _usable_link_entry(hit) -> bool:
+    """A cache entry of the shape ``[mtime_ns, size, [target, ...]]``."""
+    return (isinstance(hit, list) and len(hit) == 3
+            and type(hit[0]) is int and type(hit[1]) is int
+            and isinstance(hit[2], list) and all(isinstance(t, str) for t in hit[2]))
+
+
 class LinkApp(BaseApp):
     _index: dict | None = None
     # Bumped on every vault:changed. Lets the invalidation be lock-free (see
@@ -50,16 +83,8 @@ class LinkApp(BaseApp):
     # also why `api_stats` carried a comment about not scanning twice — the real
     # fix was to stop scanning per request at all.
 
-    def _read_all(self) -> dict[str, str]:
-        """``{rel_path: text}`` for every vault note.
-
-        BLOCKING BY DESIGN — an rglob plus a read_text per note. Callers hand
-        this to ``asyncio.to_thread``: neither ``read_text`` nor ``self.read()``
-        yields (the filesystem read provider is an ``async def`` wrapping a
-        synchronous read), so running it inline pins the event loop and the
-        daemon stops answering /api/health. Reading files directly rather than
-        through the ``read`` capability is deliberate, as in the task indexer:
-        this is one bulk scan, not N app-level reads.
+    def _iter_notes(self):
+        """``(rel, path)`` for every vault note.
 
         Any dot-**segment** excludes the note, not just a dot filename — the
         rule `VaultIndex` already applies (`vault_index.py`), so the two agree
@@ -73,17 +98,114 @@ class LinkApp(BaseApp):
         """
         root = self._notes_dir()
         if not root.exists():
-            return {}
-        notes: dict[str, str] = {}
+            return
         for p in root.rglob("*.md"):
             rel_parts = p.relative_to(root).parts
             if any(part.startswith(".") for part in rel_parts):
                 continue
+            yield "/".join(rel_parts), p
+
+    # Each note's raw link targets, keyed by (mtime, size), so a rebuild after a
+    # vault change re-parses only the notes that changed. Parsing every note
+    # (`find_links` over ~1 GB of markdown) took 37 s of pure-Python CPU per
+    # rebuild on this vault; in a worker thread it still holds the GIL, so every
+    # request queued behind it. `/api/health` was measured at 1-26 s after a
+    # boot (py-spy, 2026-11-28). The cache is saved under the app's data dir so a
+    # restart does not pay the full parse either.
+    _link_cache: dict | None = None
+    _link_cache_saved: float = 0.0
+    _LINK_CACHE_SAVE_EVERY_S = 600.0
+    # A note modified this close to the scan may be written again within the
+    # filesystem's mtime resolution (1-2 s on FAT/exFAT, some network and
+    # container mounts) at the same size, so its entry is not trusted next
+    # time. Same rule as VaultIndex's `_RACY_WINDOW_S`.
+    _LINK_RACY_S = 2.0
+
+    def _link_cache_path(self) -> Path | None:
+        try:
+            return self.data_dir / "link-extract.json"
+        except Exception:  # no kernel (unit tests): keep the cache in memory only
+            return None
+
+    def _load_link_cache(self, root: Path) -> dict:
+        """The saved cache, or ``{}`` when it is absent, unreadable, or was
+        written for another vault or by other parser code."""
+        path = self._link_cache_path()
+        if path is None or not path.exists():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+        if (not isinstance(data, dict) or data.get("parser") != _extract_fingerprint()
+                or data.get("root") != str(root)):
+            return {}
+        entries = data.get("entries")
+        return entries if isinstance(entries, dict) else {}
+
+    def _save_link_cache(self, root: Path, cache: dict) -> None:
+        path = self._link_cache_path()
+        if path is None:
+            return
+        try:
+            atomic_write_text(path, json.dumps(
+                {"parser": _extract_fingerprint(), "root": str(root), "entries": cache}))
+            self._link_cache_saved = time.monotonic()
+        except Exception:
+            pass  # a lost save only costs the next boot a full parse
+
+    def _scan_links(self) -> dict[str, list[str]]:
+        """``{rel_path: [raw wikilink targets]}`` for every vault note.
+
+        BLOCKING BY DESIGN — a stat per note and a read_text per changed one.
+        Callers hand it to ``asyncio.to_thread``: neither ``read_text`` nor
+        ``self.read()`` yields (the filesystem read provider is an ``async def``
+        wrapping a synchronous read), so running it inline pins the event loop
+        and the daemon stops answering /api/health. Reading files directly
+        rather than through the ``read`` capability is deliberate, as in the
+        task indexer: this is one bulk scan, not N app-level reads.
+
+        A note whose mtime and size match the cache
+        is not read at all; every other note is read and parsed. `index()` holds
+        ``write_lock("link:index")`` around this, so one scan runs at a time and
+        nothing else touches the cache.
+        """
+        root = self._notes_dir()
+        if not root.exists():
+            # An unmounted vault is not an empty one: keep the cache (and the
+            # saved file) for when it comes back.
+            return {}
+        if self._link_cache is None:
+            self._link_cache = self._load_link_cache(root)
+            self._link_cache_saved = 0.0
+        old = self._link_cache
+        cache: dict[str, list] = {}
+        reread = 0
+        now_ns = time.time_ns()
+        racy_ns = int(self._LINK_RACY_S * 1e9)
+        for rel, p in self._iter_notes():
             try:
-                notes["/".join(rel_parts)] = p.read_text(encoding="utf-8")
-            except Exception:
+                st = p.stat()
+            except OSError:
                 continue
-        return notes
+            hit = old.get(rel)
+            if _usable_link_entry(hit) and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+                cache[rel] = hit
+                continue
+            try:
+                text = p.read_text(encoding="utf-8")
+            except Exception:
+                continue  # dropped, as before; the next scan tries it again
+            # A key of -1 never matches, so a note this fresh is read next time.
+            key = st.st_mtime_ns if now_ns - st.st_mtime_ns >= racy_ns else -1
+            cache[rel] = [key, st.st_size, linkindex.find_links(text)]
+            reread += 1
+        changed = reread or len(cache) != len(old)
+        self._link_cache = cache
+        if cache and changed and (not self._link_cache_saved
+                                  or time.monotonic() - self._link_cache_saved > self._LINK_CACHE_SAVE_EVERY_S):
+            self._save_link_cache(root, cache)
+        return {rel: entry[2] for rel, entry in cache.items()}
 
     async def index(self, rebuild: bool = False) -> dict:
         """The cached link index, built on first use.
@@ -99,8 +221,8 @@ class LinkApp(BaseApp):
                 # text and nothing reads the text again. Keeping it pinned
                 # 834MB of markdown on this vault for no reader.
                 gen = self._index_gen
-                notes = await asyncio.to_thread(self._read_all)
-                built = await asyncio.to_thread(linkindex.build_index, notes)
+                links = await asyncio.to_thread(self._scan_links)
+                built = await asyncio.to_thread(linkindex.index_from_links, links)
                 # Publish only if the vault held still. A change during those
                 # two awaits means `built` describes notes that no longer
                 # exist, so caching it would swallow the invalidation and serve

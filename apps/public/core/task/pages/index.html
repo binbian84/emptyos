@@ -29,7 +29,8 @@
     .focus-section { margin-bottom:24px }
     .focus-card { background:var(--bg-card); border-left:3px solid var(--accent); border-radius:14px; padding:16px 16px; margin-bottom:8px; display:flex; align-items:center; gap:12px; animation:cardIn 0.35s ease both; box-shadow:0 0 0 1px var(--border) }
     .focus-card:nth-child(2){animation-delay:0.05s} .focus-card:nth-child(3){animation-delay:0.1s}
-    .focus-score { min-width:36px; height:36px; border-radius:50%; background:var(--accent); color:var(--accent-ink); display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; flex-shrink:0 }
+    .focus-card.completing{opacity:0;transform:translateX(40px) scale(0.95);transition:opacity 0.3s ease-out,transform 0.3s ease-out}
+    .focus-card .task-due{margin-left:0}
     .focus-text{flex:1;min-width:0} .focus-text .task-name{font-weight:600;color:var(--text-heading);font-size:14px} .focus-text .task-meta{font-size:12px;color:var(--text-secondary);margin-top:2px}
     .tier-group{margin-bottom:24px}
     .tier-header { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:1px; padding:8px 0; display:flex; align-items:center; gap:8px; color:var(--text-secondary) }
@@ -141,6 +142,7 @@
 
   <script src="/static/eos-components.js"></script>
   <script src="/static/eos.js"></script>
+  <script src="/task/pages/focus-card.js"></script>
   <script src="/task/pages/task.js"></script>
   <script src="/task/pages/browser-agent.js"></script>
 </body>

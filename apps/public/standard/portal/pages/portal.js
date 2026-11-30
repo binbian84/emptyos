@@ -214,7 +214,21 @@ function _showChat() {
     _maybeCloseMobileSidebar();
 }
 
+// App ids are slugs. The id comes from the URL hash, and '/' + id + '/' with
+// an id of "/evil.example" is the protocol-relative "//evil.example/": another
+// site's page inside the portal shell, under a header naming an app.
+// Wider than the store's own rule (^[a-z][a-z0-9-]*$) so `agent_fleet` and
+// any installed id still open; no slash, dot or colon can get through.
+var PORTAL_APP_ID = /^[a-z0-9][a-z0-9_-]*$/;
+
+// The hash, decoded; a malformed escape (#app:%E0) reads as no hash rather
+// than throwing out of the routing chain.
+function _portalHash() {
+    try { return decodeURIComponent(location.hash || ''); } catch (e) { return ''; }
+}
+
 function _showApp(appId) {
+    if (!PORTAL_APP_ID.test(appId)) { _showHero(); return; }
     _hideAllStates();
     var label = APP_LABELS[appId] || APP_CATALOG[appId] || appId;
     document.getElementById('portal-iframe-name').textContent = label;
@@ -258,7 +272,8 @@ function _onHashChange() {
         _showHero();
         return;
     }
-    var raw = decodeURIComponent(hashId);
+    var raw = _portalHash().replace(/^#/, '');
+    if (!raw) { _showHero(); return; }
     if (raw.indexOf('app:') === 0) {
         var appId = raw.slice(4);
         if (appId) {
@@ -974,7 +989,7 @@ loadAppCatalog().then(function() {
     _syncBackendAvailability();
     // A pane opened from the URL (#app:<id>) before the catalog arrived is
     // titled with the raw id; give it the app's name now.
-    var m = /^#app:(.+)$/.exec(decodeURIComponent(location.hash));   // as _onHashChange reads it
+    var m = /^#app:(.+)$/.exec(_portalHash());   // as _onHashChange reads it
     var nameEl = document.getElementById('portal-iframe-name');
     if (m && nameEl) {
         var id = m[1];

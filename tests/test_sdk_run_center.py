@@ -23,7 +23,10 @@ ROUTES = {
 def test_handlers_carry_web_route_metadata():
     for name, (method, path) in ROUTES.items():
         meta = getattr(getattr(RunCenterMixin, name), "_eos_web", None)
-        assert meta == {"method": method, "path": path}, name
+        # The whole dict, so a route quietly turned operator-only or
+        # idempotent (both refuse or change behaviour) fails here.
+        assert meta == {"method": method, "path": path,
+                        "operator": False, "idempotent": False}, name
 
 
 def test_handlers_discoverable_through_mro():

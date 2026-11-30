@@ -996,8 +996,11 @@ body.eos-think-offline { scroll-padding-top: 40px; }
    a fifth of the screen. Two lines at a smaller size; the clamp is visual, so
    a screen reader still reads the whole text, and so does a desktop tooltip
    (the bar's title). The line that matters, "AI is offline", comes first
-   (UI audit 2026-11-28). */
-@media (max-width: 600px) {
+   (UI audit 2026-11-28). A short viewport (a phone held sideways, a short
+   window) gets the same compact bar: at 667x280 the full-size bar was 57px of
+   the ~230px below the nav and pushed Cockpit's session tools out of its
+   header. 400px matches Cockpit's own short-viewport query. */
+@media (max-width: 600px), (max-height: 400px) {
     .eos-think-banner { padding: 5px 12px; font-size: 12px; justify-content: flex-start; }
     .eos-think-banner-text {
         display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;

@@ -25,9 +25,33 @@ from emptyos.sdk import theme_tokens
 # and a new theme is selectable with no edit here.
 THEME_VARS = theme_tokens.theme_var_map()
 
-# Light theme vars (for toggle — always included in CSS)
+# The site's ☾/☼ toggle switches to the opposite kind of theme: a dark site
+# toggles to soft-light, a light one to void-dark.
 _LIGHT = THEME_VARS["soft-light"]
 _DARK_DEFAULT = "void-dark"
+# Which built-in themes are dark, from each theme's own `color-scheme` in
+# theme.css. Testing `theme == "soft-light"` treated every other light theme
+# (eos, miniature, tatami, digital-garden) as dark, so their toggle swapped one
+# light palette for another and the portfolio page rendered dark.
+_SCHEMES = theme_tokens.theme_schemes()
+
+# Relative luminance where black and white text contrast equally:
+# (L + 0.05) / 0.05 = 1.05 / (L + 0.05)  →  L = √0.0525 − 0.05 ≈ 0.179.
+_LIGHT_BG_LUMINANCE = 0.0525 ** 0.5 - 0.05
+
+
+def is_light_theme(theme: str, vars: dict | None = None) -> bool:
+    """True for a light site theme.
+
+    A built-in theme answers from theme.css. A design-system theme declares no
+    scheme, so its background decides: above `_LIGHT_BG_LUMINANCE` is light. A
+    background that is not a hex or rgb() literal reads as dark, the default
+    the builder has always assumed.
+    """
+    if theme in _SCHEMES:
+        return _SCHEMES[theme] == "light"
+    lum = theme_tokens.relative_luminance(str((vars or {}).get("bg", "")))
+    return lum is not None and lum > _LIGHT_BG_LUMINANCE
 
 # The 14 keys a theme must provide. A design-system KB note (topic: ui-design)
 # carries these in a ```json `publish_theme` fence, so a site can set
@@ -87,8 +111,8 @@ def get_site_css(theme: str = "void-dark", vars: dict | None = None) -> str:
     """
     v = vars or THEME_VARS.get(theme, THEME_VARS["void-dark"])
     # Toggle gives the opposite: if dark theme chosen, toggle to light; if light, toggle to dark
-    is_light = theme == "soft-light"
-    alt = THEME_VARS["void-dark"] if is_light else _LIGHT
+    is_light = is_light_theme(theme, v)
+    alt = THEME_VARS[_DARK_DEFAULT] if is_light else _LIGHT
     lt = alt  # 'body.alt' = the alternate theme
     return f"""@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 :root {{

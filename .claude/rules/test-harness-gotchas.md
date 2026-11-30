@@ -16,6 +16,8 @@ timeouts, reading through a filter, a walk on the wrong page) stay there.
 - **CI installs pytest unpinned, so a test green on this machine can be red in CI on a version change alone.** Local pytest 9.0.2 accepted `pytest.approx` over a list of `(id, value)` tuples; CI's 9.2.0 refuses nested data, and Engine conformance went red with no code change (`test_backfill_bank.py`, 2026-11-08). Compare such pairs as `dict(pairs) == pytest.approx(dict(expected))`, which also checks the ids. When a CI-only failure has no diff to blame, compare the `Successfully installed pytest-…` line in the job log with `python -m pytest --version`.
 - **A CI failure that repeats with identical numbers on identical package versions, while other runs pass, is the machine, not flakiness.** GitHub's runners are not one hardware type, and OpenBLAS picks its kernels per CPU, so an ill-conditioned solve rounds one way on some runners and another way on others, deterministically on each. A test comparing two routes that are equal in exact arithmetic (a coefficient vector against the model built from it) then flips with the runner, and re-running "until green" hides it. Measured 2026-11-10 on `engines/line_model`: three failing runs printed exactly 6.361658658463519e-06 against 6.3243035309309515e-06 on numpy 2.5.4, while the runs between them passed on the same numpy (hardware is the likely cause; the jobs did not log their CPU). Report a figure through the route a user re-measures (`evaluate`), and pin it there tightly; `d68135ff5`.
 
+- **When every workflow on `main` is red at once, read a job's annotation before reading any log: the jobs may never have started.** On 2026-11-28 all five workflows failed on every commit of the day, each job with 0 steps and no runner, and `gh run view --log-failed` answered "log not found". The annotation (`gh api repos/<owner>/<repo>/check-runs/<job id>/annotations`) said GitHub refused to start the job because "recent account payments have failed or your spending limit needs to be increased". That red means no test ran, not that tests failed: the fix is billing, and until it is fixed there is no CI result to trust. Say which in the release notes.
+
 ## A test that needs no daemon must be named `test_unit_*` or `test_sdk_*`
 
 `tests/conftest.py::_require_daemon_for_http_tests` skips every test whose
@@ -67,6 +69,25 @@ the culprit) rather than guessing from the progress percentage.
 
 Sibling of the harness traps above: a harness that cannot bound the thing under
 test does not report a timeout, it reports nothing.
+
+## A mutation batch that dies hands its mutation to the next batch
+
+`run_mutations.py` takes its "original" from whatever is on disk when it
+starts. So when one batch dies before its restore, the next batch on the same
+TARGET saves the **mutated** file as its original, "restores" the mutation
+afterwards, and still prints `restored file is green` whenever its own rows'
+tests do not cover that line. Measured 2026-11-28 on `apps/public/core/link/app.py`:
+two batches chained in one shell loop, the first exited without printing,
+the second reported 2/2 clean, and the target kept `self._link_cache = {}`
+in place of the cache load. It surfaced only because a later run's pre-check went red.
+
+Run batches on one TARGET one at a time, each with its output saved to a file.
+Before the next batch, check that the last one ended on `restored file is
+green` and that no `<target>.*.orig` backup is left in the temp folder (a
+clean restore deletes it). If one is left, diff it against the target and
+copy it back before anything else. This is the cross-batch case of the
+eos-mutation-verify skill's rule to `git diff` every TARGET after an
+interrupted run.
 
 ## A route mock copies a real response, never the shape you expected
 

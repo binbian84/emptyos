@@ -201,6 +201,7 @@ from .templates import (
     TAGS_INDEX_CONTENT,
     TOC_SIDEBAR,
     get_site_css,
+    is_light_theme,
     resolve_theme_vars,
 )
 
@@ -2104,9 +2105,10 @@ class SiteBuilder:
 
         # Portfolio has its own two-tone palette (dark default, .light override).
         # Bake the site's theme choice into <html class=...> so a light publish
-        # theme actually renders light in the built page. `soft-light` is the
-        # only light entry in THEME_VARS (apps/publish/templates.py).
-        if self.config.get("theme", "void-dark") == "soft-light":
+        # theme actually renders light in the built page. Any light theme counts,
+        # not only soft-light (templates.is_light_theme).
+        theme = self.config.get("theme", "void-dark")
+        if is_light_theme(theme, resolve_theme_vars(theme, self.vault_dir)):
             html = html.replace('<html lang="en">', '<html lang="en" class="light">', 1)
 
         # Analytics — portfolio_template.html carries no {EXTRA_HEAD}-style

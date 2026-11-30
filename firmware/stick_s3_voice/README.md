@@ -9,43 +9,44 @@ MEMS mic, speaker, and battery in one unit. The daemon still owns STT, TTS,
 thinking, actions, and vault writes; the StickS3 is just mic, speaker, display,
 and button.
 
-## Current connection state
+## Find the device port
 
-This Mac currently sees the StickS3 as:
-
-```text
-/dev/cu.usbmodem1101
-```
-
-Before first flash USB reported it as `M5Stack UiFlow 2.0` from
-`M5Stack Technology Co., Ltd`. After flashing, it remains available on the same
-serial device. If the port disappears later:
-
-1. Use a known data-capable USB-C cable.
-2. Connect the StickS3 directly to the Mac.
-3. If it still does not appear, enter download mode: connect USB, then press and
-   hold the side reset/power button until the internal green LED flashes.
-4. Re-check the port list; it should appear as a new `/dev/cu.*` device.
+Connect the StickS3 with a data-capable USB-C cable and run `pio device list`.
+On Windows, note its `COM` port; on macOS, note its `/dev/cu.*` port. If it
+does not appear, connect it directly to the computer, then enter download mode
+by holding the side reset/power button until the internal green LED flashes.
+Run `pio device list` again. The port is machine-specific, so it is supplied
+when uploading rather than stored in `platformio.ini`.
 
 ## Toolchain
 
-This MacBook now has a local Python 3.11 PlatformIO environment in
-`firmware/stick_s3_voice/.venv-pio/`, with PlatformIO's package cache in
-`.pio-core/`. Those generated directories are ignored by git.
+Use a local PlatformIO installation. The generated `.pio/` and `.pio-core/`
+directories are ignored by git.
 
 Build:
 
-```bash
+```powershell
 cd firmware/stick_s3_voice
-PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv-pio/bin/pio run
+$env:PLATFORMIO_CORE_DIR = (Join-Path (Get-Location) '.pio-core')
+pio run
 ```
 
 Upload:
 
-```bash
+```powershell
 cd firmware/stick_s3_voice
-PLATFORMIO_CORE_DIR="$PWD/.pio-core" .venv-pio/bin/pio run -t upload
+$env:PLATFORMIO_CORE_DIR = (Join-Path (Get-Location) '.pio-core')
+pio device list
+pio run -t upload --upload-port COM7  # replace COM7 with the detected port
+pio device monitor --port COM7 --baud 115200
 ```
+
+The port can change after the first flash, so run `pio device list` again
+before opening the monitor.
+
+On macOS, set the core directory with `export PLATFORMIO_CORE_DIR="$PWD/.pio-core"`
+instead of the `$env:` line, and use the detected `/dev/cu.*` path instead of
+`COM7`.
 
 Arduino IDE:
 
@@ -100,6 +101,11 @@ To reopen setup later, hold the primary button during boot.
 - Double tap: clear conversation context.
 - Long press: freehand conversation mode.
 - Shake: start a single turn using the IMU.
+
+The screen turns off after 30 seconds of inactivity while the device stays
+powered and connected. With the screen off, the first gesture only turns the
+screen back on and the next one runs its action, so the second tap of a double
+tap starts a turn.
 
 Set `LOOPBACK_TEST` to `1` in `stick_s3_voice.ino` before flashing if you want
 to verify local mic-to-speaker audio without Wi-Fi or EmptyOS.

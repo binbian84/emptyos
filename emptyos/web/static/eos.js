@@ -1167,6 +1167,46 @@
         return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;');
     };
 
+    // --- Links someone else supplied (a panel, a result, a chat answer) ---
+    // escAttr makes an address safe inside the attribute; these decide whether
+    // it is an address to render at all. Both resolve it with the same parser
+    // the browser will use, because the browser drops tabs and line breaks
+    // before reading an address: "/<tab>/other.site" looks like a path here
+    // and opens other.site. A control character is refused outright.
+    function _resolvedHref(href) {
+        if (typeof href !== 'string' || !href || /[\x00-\x1f\x7f]/.test(href)) return null;
+        try { return new URL(href, location.href); } catch (e) { return null; }
+    }
+    // This page's origin, read from location.href for the reason given at
+    // EOS.byok.sameOrigin: location.origin is optional.
+    function _pageOrigin() {
+        try { return new URL(location.href).origin; } catch (e) { return null; }
+    }
+
+    // A path on this site, written from the root ("/app/#id"), or '' — for a
+    // link that must not leave the site (a result's "check current" door).
+    // With control characters and spaces refused, "/" followed by anything but
+    // "/" or "\" always stays on this origin.
+    EOS.sameSitePath = function(href) {
+        return _resolvedHref(href) && /^\/[^\/\\]/.test(href) && !/\s/.test(href) ? href : '';
+    };
+
+    // An address safe to render as a link, or ''. A relative address that
+    // resolves on this site (/path, ./x, #x, ?q) is kept; another site only
+    // when written out as http(s)://, never protocol-relative; mailto: and
+    // tel: only when the caller asks. javascript:, data:, blob: and every
+    // other scheme are refused, even one that resolves to this site.
+    EOS.safeHref = function(href, opts) {
+        var u = _resolvedHref(href);
+        if (!u) return '';
+        var scheme = /^[a-z][a-z0-9+.\-]*:/i.test(href);
+        if (!scheme && u.origin === _pageOrigin()) return href;
+        if (/^https?:\/\//i.test(href)) return href;
+        if (opts && opts.mailto && /^mailto:/i.test(href)) return href;
+        if (opts && opts.tel && /^tel:/i.test(href)) return href;
+        return '';
+    };
+
     EOS.formatDate = function(d) {
         return new Date(d).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'});
     };

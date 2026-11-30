@@ -33,6 +33,8 @@ from .categories import (
 # recurring or imported row that happens to read the same.
 VOICE_SOURCE = "voice"
 
+_GONE = "that expense is no longer in the log, or was changed"
+
 TABLE_ROW = re.compile(
     r"^\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*\$?([\d,.]+)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*\|"
 )
@@ -378,8 +380,8 @@ class ExpenseApp(BaseApp):
 
     # ── Boards view-layer integration ──
     # Expenses have no stable storage id (markdown table rows), so the board id is
-    # a composite: "<date>|<amount>|<description>". Edits route through the same
-    # delete-then-add machinery as api_edit. Date/amount edits aren't allowed —
+    # a composite: "<date>|<amount>|<description>". An edit removes the matching
+    # row (_row_is) and appends the new one in one locked write. Date/amount edits aren't allowed —
     # changing the date can shift the row to a different year file, and the rest
     # of the system treats those as different entries.
     SETTABLE_FIELDS = {"category", "description"}
@@ -435,11 +437,11 @@ class ExpenseApp(BaseApp):
                 content = await self.read(str(path))
             except Exception as exc:
                 return {"error": str(exc)}
-            target_marker = f"| {d} | ${amount:.2f}"
+            target = {"date": d, "amount": amount, "description": desc}
             new_lines = []
             removed = False
             for line in content.split("\n"):
-                if not removed and line.startswith(target_marker) and desc in line:
+                if not removed and self._row_is(line, target):
                     removed = True
                     continue
                 new_lines.append(line)
@@ -538,10 +540,31 @@ class ExpenseApp(BaseApp):
         expenses = await self.list_expenses(month=month)
         return expenses[-limit:]
 
+    def _row_is(self, line: str, target: dict) -> bool:
+        """True when ``line`` is the ledger row ``target`` describes.
+
+        Date, amount and description must all match, and category and source
+        too when the caller sends them. Date and amount alone are not an
+        identity: two different expenses on one day can cost the same, and
+        matching on those deleted the wrong one.
+        """
+        parsed = self._parse_vault_expenses(line)
+        if not parsed:
+            return False
+        row = parsed[0]
+        if row["date"] != target["date"] or f"{row['amount']:.2f}" != f"{float(target['amount']):.2f}":
+            return False
+        return all(
+            row[k] == str(target[k]).strip()
+            for k in ("description", "category", "source")
+            if k in target
+        )
+
     async def _delete_entry(self, target: dict) -> dict:
-        """Delete an expense row matching date+amount from the vault log."""
-        if not target.get("date") or not target.get("amount"):
-            return {"error": "entry with date and amount required"}
+        """Delete the one expense row matching date + amount + description
+        (+ category and source when given) from the vault log."""
+        if not target.get("date") or not target.get("amount") or "description" not in target:
+            return {"error": "entry with date, amount and description required"}
         path = self._log_path(int(target["date"][:4]))
         async with self.note_lock(path):
             try:
@@ -550,11 +573,7 @@ class ExpenseApp(BaseApp):
                 new_lines = []
                 removed = False
                 for line in lines:
-                    if (
-                        not removed
-                        and f"| {target['date']}" in line
-                        and f"${float(target['amount']):.2f}" in line
-                    ):
+                    if not removed and self._row_is(line, target):
                         removed = True
                         continue
                     new_lines.append(line)
@@ -566,22 +585,57 @@ class ExpenseApp(BaseApp):
 
     @web_route("POST", "/api/delete")
     async def api_delete(self, request):
-        """Delete an expense by matching date+amount+description."""
+        """Delete an expense by matching date + amount + description.
+
+        A refusal is a non-2xx status, not a 200 with an error body: the page's
+        ``EOS.api`` throws only on a failed status, and would otherwise toast
+        "Deleted" for a row that is still there.
+        """
+        from starlette.responses import JSONResponse
+
         data = await request.json()
-        return await self._delete_entry(data.get("entry", {}))
+        gone = await self._delete_entry(data.get("entry", {}))
+        if gone.get("error"):
+            return JSONResponse(gone, status_code=400)
+        if not gone.get("deleted"):
+            return JSONResponse({"deleted": False, "error": _GONE}, status_code=404)
+        return gone
 
     @web_route("POST", "/api/edit")
     async def api_edit(self, request):
-        """Edit an expense: send original + updated."""
+        """Edit an expense: send original + updated.
+
+        The new values are checked before the old row is removed, so a bad
+        amount or date leaves the ledger as it was; and nothing is added when
+        no row matched, which would leave the old row beside the new one.
+        """
+        from starlette.responses import JSONResponse
+
         data = await request.json()
         original = data.get("original", {})
         updated = data.get("updated", {})
-        await self._delete_entry(original)
+        try:
+            amount = float(updated.get("amount", original.get("amount")))
+        except (TypeError, ValueError):
+            amount = math.nan
+        if not math.isfinite(amount) or amount <= 0:
+            return JSONResponse({"error": "amount must be a positive number"}, status_code=400)
+        entry_date = updated.get("date", original.get("date", "")) or ""
+        try:
+            # fromisoformat alone also takes 20261130 and 2026-W48-1, which the
+            # ledger's row parser cannot read back: the edited row would vanish.
+            if entry_date and not (re.fullmatch(r"\d{4}-\d{2}-\d{2}", entry_date) and date.fromisoformat(entry_date)):
+                raise ValueError(entry_date)
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "date must be YYYY-MM-DD"}, status_code=400)
+        gone = await self._delete_entry(original)
+        if not gone.get("deleted"):
+            return JSONResponse({"error": gone.get("error") or _GONE}, status_code=409)
         return await self.add(
-            float(updated.get("amount", original.get("amount", 0))),
+            amount,
             updated.get("description", original.get("description", "")),
             updated.get("category", original.get("category", "Other")),
-            entry_date=updated.get("date", original.get("date", "")),
+            entry_date=entry_date,
         )
 
     @web_route("GET", "/api/budget")

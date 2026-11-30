@@ -408,7 +408,9 @@ window.goFilter=function(cat){
 (function(){
   var saved=localStorage.getItem('p-theme');
   var globalLight=/\btheme-soft-light\b/.test(document.documentElement.className);
-  if(saved==='light' || (saved===null && globalLight))document.documentElement.classList.add('light');
+  // The builder bakes class="light" into a light-themed site, so a saved 'dark' must remove it.
+  if(saved==='dark')document.documentElement.classList.remove('light');
+  else if(saved==='light' || (saved===null && globalLight))document.documentElement.classList.add('light');
   updateThemeIcon();
 })();
 window.toggleTheme=function(){

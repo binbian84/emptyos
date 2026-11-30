@@ -34,12 +34,11 @@ Three steps. **Always in this order.**
 
 ### Step 1 — Bump the version
 
-Edit `release.toml`:
-
-```toml
-[release]
-version = "0.X.Y"   # bump from previous
+```bash
+python scripts/bump_version.py 0.X.Y
 ```
+
+This sets `[release].version` in `release.toml` and `[project].version` in `pyproject.toml`, which must match (`release-public.py` refuses a release where they differ, or where its tag argument differs from `release.toml`). Do not edit either by hand.
 
 Versioning: patch for bug fixes (0.2.5 → 0.2.6), minor for breaking changes (0.2.x → 0.3.0).
 
@@ -47,7 +46,7 @@ Versioning: patch for bug fixes (0.2.5 → 0.2.6), minor for breaking changes (0
 
 ```bash
 cd D:/emptyos
-git add release.toml <other-changes>
+git add release.toml pyproject.toml <other-changes>
 git commit -m "<your message>
 
 Co-Authored-By: ... (if Claude Code helped)"
@@ -103,6 +102,11 @@ Before bumping the version, verify locally:
 - [ ] Optional (the release script enforces it anyway): `python scripts/check_snapshot_boot.py` — compiles every shipping module and boots the tree in a throwaway daemon. `release-public.py` runs this against the final tier-filtered snapshot before pushing, which closes the v0.2.7-v0.2.10 churn ("ship → fail to boot on VPS → patch → re-ship"). Run it yourself to get the failure in 30s instead of mid-release.
 - [ ] If touching demo config or docker-compose.demo.yml: re-read the file end-to-end before commit
 - [ ] If adding a Python dep: confirm it's in `pyproject.toml` (not just installed locally). The boot smoke runs against your local site-packages, so a dep you installed but never declared still boots locally and still breaks the VPS Docker build.
+- [ ] **List every new top-level folder and decide whether each one ships.** `release-public.py` filters apps, plugins and engines by tier. Beyond that it removes only build cruft, private-marked skills, and the paths named in `PUBLIC_DOC_DROP` and `PUBLIC_SERVICE_DROP`, so any other new folder ships automatically. List the top-level folders in the last public release with `gh api repos/<owner>/<repo>/git/trees/<last-tag> --jq '.tree[] | select(.type=="tree") | .path'`. Compare them with `git ls-files | cut -d/ -f1 | sort -u` in the private tree. For each folder that is new and not already in a drop list, either let it ship or add it to `PUBLIC_SERVICE_DROP`.
+
+## Post-release check
+
+- [ ] **Read a clone of the new public tag for personal data that `check-personal.py` cannot see.** That gate matches a fixed list of patterns, so it misses personal data in a shape nobody wrote a pattern for. Examples: a real record committed as a test fixture, a named contact used in an example, a personal goal in a doc's wording. A dry run deletes its snapshot when it finishes, so this check runs after the push. Clone the new tag into a scratch folder and search its docs, tests, fixtures and skills for names, dates, places and records that came from your own files. If something turns up, fix it and ship the next version with `--reset-history`. Deleting the content in a new commit is not enough, because it stays in the public history.
 
 ## Pitfalls + recovery
 

@@ -773,25 +773,33 @@ def start_daemon_detached(start_cmd: list[str]) -> int | None:
         log(f"respawn log open failed: {e!r}")
         logf = None
 
-    kwargs: dict = {}
-    creationflags = 0
-    if sys.platform == "win32":
-        # DETACHED_PROCESS (0x8) | CREATE_NEW_PROCESS_GROUP (0x200)
-        creationflags = 0x00000008 | 0x00000200
-    else:
-        kwargs["start_new_session"] = True
+    kwargs: dict = dict(
+        cwd=str(REPO_ROOT),
+        stdin=subprocess.DEVNULL,
+        stdout=logf or subprocess.DEVNULL,
+        stderr=subprocess.STDOUT if logf else subprocess.DEVNULL,
+        env=os.environ.copy(),
+    )
+    # DETACHED_PROCESS (0x8) | CREATE_NEW_PROCESS_GROUP (0x200), first with
+    # CREATE_BREAKAWAY_FROM_JOB (0x01000000): the watchdog itself runs inside a
+    # job (a Scheduled Task's, or the terminal's for the window fallback), and a
+    # respawn left in it dies with that job however detached it is — the same
+    # reason scripts/start_daemon_detached.py breaks away. A job that does not
+    # allow breakaway refuses the flag with access denied; retry without it.
+    attempts = ([0x00000008 | 0x00000200 | 0x01000000, 0x00000008 | 0x00000200]
+                if sys.platform == "win32" else [None])
     try:
-        p = subprocess.Popen(
-            list(start_cmd),
-            cwd=str(REPO_ROOT),
-            stdin=subprocess.DEVNULL,
-            stdout=logf or subprocess.DEVNULL,
-            stderr=subprocess.STDOUT if logf else subprocess.DEVNULL,
-            env=os.environ.copy(),
-            creationflags=creationflags,
-            **kwargs,
-        )
-        return p.pid
+        for i, flags in enumerate(attempts):
+            try:
+                if flags is None:
+                    p = subprocess.Popen(list(start_cmd), start_new_session=True, **kwargs)
+                else:
+                    p = subprocess.Popen(list(start_cmd), creationflags=flags, **kwargs)
+                return p.pid
+            except OSError as e:
+                if getattr(e, "winerror", None) != 5 or i == len(attempts) - 1:
+                    raise
+                log("respawn: the job refused breakaway; starting the daemon inside it")
     except Exception as e:
         log(f"respawn failed: {e!r}")
         return None

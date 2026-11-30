@@ -5,7 +5,7 @@ Three things are pinned here.
 The **corpus and the counts**, so a change to what the scan collects can't
 quietly change what the UI reports.
 
-The **thread**, because `_read_all` walks every note with rglob + read_text and
+The **thread**, because `_scan_links` walks every note with rglob + read_text and
 neither that nor `self.read()` yields — the filesystem read provider is an
 `async def` wrapped around a synchronous read. Awaiting the scan inline pins the
 event loop, the daemon stops answering /api/health, and the watchdog restarts it
@@ -70,12 +70,13 @@ def _app(link_mod, vault):
     app._notes_dir = lambda: vault
     app._index = None
     app._write_locks = {}
+    app._link_cache_path = lambda: None   # in-memory link cache only
     return app
 
 
 class TestCorpusAndCounts:
     def test_scan_collects_every_note_but_no_dot_files(self, link_mod, vault):
-        notes = _app(link_mod, vault)._read_all()
+        notes = _app(link_mod, vault)._scan_links()
         assert set(notes) == {
             "hub.md", "nested/alpha.md", "beta.md", "lonely.md", "dangling.md",
         }
@@ -93,7 +94,7 @@ class TestCorpusAndCounts:
         always excluded. Two components on one page disagreeing about what the
         vault contains is the bug; matching `VaultIndex` is the fix.
         """
-        notes = _app(link_mod, vault)._read_all()
+        notes = _app(link_mod, vault)._scan_links()
         assert not [p for p in notes if p.startswith(".")]
 
     def test_notes_hidden_from_the_corpus_do_not_rescue_an_orphan(self, link_mod, vault):
@@ -105,7 +106,7 @@ class TestCorpusAndCounts:
         assert ix["inn"]["beta.md"] == {"hub.md"}
 
     def test_missing_vault_is_empty_not_an_error(self, link_mod, tmp_path):
-        assert _app(link_mod, tmp_path / "nope")._read_all() == {}
+        assert _app(link_mod, tmp_path / "nope")._scan_links() == {}
 
     def test_stats_reports_the_three_populations_and_emits(self, link_mod, vault):
         app = _app(link_mod, vault)
@@ -171,7 +172,7 @@ class TestScanOffLoop:
     def test_read_and_build_both_run_off_the_event_loop(self, link_mod, vault):
         app = _app(link_mod, vault)
         seen: dict[str, int] = {}
-        self._record(app, "_read_all", seen)
+        self._record(app, "_scan_links", seen)
 
         async def run():
             seen["loop"] = threading.get_ident()
@@ -179,8 +180,8 @@ class TestScanOffLoop:
 
         asyncio.run(run())
 
-        assert seen["_read_all"] != seen["loop"], (
-            "_read_all ran on the event-loop thread — a large vault will "
+        assert seen["_scan_links"] != seen["loop"], (
+            "_scan_links ran on the event-loop thread — a large vault will "
             "freeze the daemon and trip the watchdog"
         )
 
@@ -189,13 +190,13 @@ class TestScanOffLoop:
         per request is the defect the cache exists to remove."""
         app = _app(link_mod, vault)
         calls = {"n": 0}
-        real = app._read_all
+        real = app._scan_links
 
         def counting():
             calls["n"] += 1
             return real()
 
-        app._read_all = counting
+        app._scan_links = counting
 
         async def run():
             await app.orphans()

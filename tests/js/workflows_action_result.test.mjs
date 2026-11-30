@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { test } from "node:test";
+import { eosLinkRules } from "./shim.mjs";
 
+const EOS = eosLinkRules();  // currentLink asks the real same-site rule
 const page = readFileSync(new URL("../../apps/public/labs/workflows/pages/index.html", import.meta.url), "utf8");
 const renderer = page.slice(page.indexOf("function showGate("), page.indexOf("// ── visual editor"));
 
@@ -34,7 +36,7 @@ function harness(state) {
   // A real escaper, so a sink that forgets esc() is caught (String would hide it).
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
   const context = vm.createContext({
-    document: {getElementById: field}, nodeById: () => ({}), esc, state,
+    document: {getElementById: field}, nodeById: () => ({}), esc, state, EOS,
   });
   vm.runInContext(renderer, context);
   return {field, run: (code) => vm.runInContext(code, context)};

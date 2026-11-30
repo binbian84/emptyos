@@ -321,7 +321,9 @@
         hidePalette();
         p.then(function(r) { return r.json(); })
         .then(function(d) {
-            if (typeof EOS_UI !== 'undefined') EOS_UI.toast('Captured: ' + (d.tag || '') + ' ' + text.substring(0, 30));
+            if (typeof EOS_UI === 'undefined') return;
+            if (d && d.error) { EOS_UI.toast('Not captured. ' + d.error, false); return; }
+            EOS_UI.toast('Captured: ' + (d.tag || '') + ' ' + text.substring(0, 30));
         })
         .catch(function() {
             if (typeof EOS_UI !== 'undefined') EOS_UI.toast('Capture failed', false);

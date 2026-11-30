@@ -178,15 +178,45 @@
         })();
         state.mounted = true;
         var cueIndex = fragment && fragment.cue !== null ? findSavedCue(fragment) : null;
-        if (cueIndex === -1) fragment = null;
-        renderUI(cueIndex === -1);
+        var notice = null;
+        if (cueIndex === -1) {
+            notice = recoverSavedCue(fragment);
+            if (notice.moved !== undefined) cueIndex = notice.moved;
+            else fragment = null;
+        }
+        renderUI(notice);
         if (cueIndex !== null && cueIndex >= 0) selectSearchLine(cueIndex);
         await mountPlayer(fragment);
         startTickLoop();
         attachHotkeys();
     }
 
-    function renderUI(staleCue) {
+    // What to say when a saved link's row no longer holds its caption.
+    function savedCueNotice(notice) {
+        if (!notice) return '';
+        if (notice.moved !== undefined) {
+            return '<div class="vl-status" role="status">The saved passage is on a different row now. ' +
+                'The same words at the same time are selected.</div>';
+        }
+        var said = !notice.candidates.length ? 'The saved passage no longer matches this transcript.'
+            : notice.ambiguous ? 'The saved passage matches more than one caption here. Choose one:'
+            : 'The saved passage no longer matches this transcript. The same words are here now:';
+        var html = '<div class="vl-status" id="vl-recover-status" role="status">' + said + '</div>';
+        if (!notice.candidates.length) return html;
+        return html + '<ul id="vl-recover-results" class="vl-search-results" aria-labelledby="vl-recover-status">' +
+            notice.candidates.map(matchRowHtml).join('') + '</ul>';
+    }
+
+    // One linked transcript row, as the search and recovery lists show it.
+    function matchRowHtml(idx) {
+        var fragment = fragmentForLine(idx);
+        if (!fragment) return '';
+        return '<li><a href="' + escAttr(fragment.source_url) + '" data-idx="' + idx + '">' +
+            '<span class="vl-time">' + esc(fmtTime(state.transcript[idx].start, true)) + '</span> ' +
+            '<span>' + esc(fragment.sentence) + '</span></a></li>';
+    }
+
+    function renderUI(notice) {
         var root = document.getElementById('vd-listen-root');
         if (!root) return;
         var transcriptCls = 'vl-transcript' + (state.captionsOn ? '' : ' captions-off');
@@ -230,7 +260,7 @@
                     '</div>' +
                 '</div>' +
                 '<div class="vl-transcript-col">' +
-                    (staleCue ? '<div class="vl-status" role="status">The saved passage no longer matches this transcript.</div>' : '') +
+                    savedCueNotice(notice) +
                     searchHtml +
                     '<div class="' + transcriptCls + '" id="vl-transcript">' + transcriptHtml + '</div>' +
                 '</div>' +
@@ -248,6 +278,9 @@
                 renderTranscriptMatches(ev.currentTarget.value);
             });
             document.getElementById('vl-search-results').addEventListener('click', jumpToTranscriptMatch);
+        }
+        if (notice && notice.candidates && notice.candidates.length) {
+            document.getElementById('vl-recover-results').addEventListener('click', jumpToTranscriptMatch);
         }
 
         document.getElementById('vl-play').addEventListener('click', togglePlay);
@@ -270,11 +303,8 @@
         if (query) {
             state.transcript.forEach(function (line, idx) {
                 if (!normalizeTranscriptQuery(line.text).includes(query)) return;
-                var fragment = fragmentForLine(idx);
-                if (!fragment) return;
-                matches.push('<li><a href="' + escAttr(fragment.source_url) + '" data-idx="' + idx + '">' +
-                    '<span class="vl-time">' + esc(fmtTime(line.start, true)) + '</span> ' +
-                    '<span>' + esc(fragment.sentence) + '</span></a></li>');
+                var row = matchRowHtml(idx);
+                if (row) matches.push(row);
             });
         }
         results.innerHTML = matches.join('');
@@ -293,8 +323,9 @@
         if (!line || !seekAndPlay(line.start)) return;
         ev.preventDefault();
         closePopover();
-        var previousHit = document.querySelector('#vl-search-results [aria-current]');
-        if (previousHit) previousHit.removeAttribute('aria-current');
+        // The search and recovery lists share this handler; one row is current across both.
+        document.querySelectorAll('#vl-search-results [aria-current], #vl-recover-results [aria-current]')
+            .forEach(function (el) { el.removeAttribute('aria-current'); });
         hit.setAttribute('aria-current', 'location');
         selectSearchLine(idx);
     }
@@ -560,6 +591,31 @@
         if (!line || line.start !== fragment.start || cueKey(line, idx) !== fragment.cue) return -1;
         var end = lineEnd(line);
         return (end === null ? null : String(end)) === fragment.end ? idx : -1;
+    }
+
+    // A saved cue whose row no longer holds it. The fingerprint after the row
+    // number names the words, so the caption can be found again elsewhere:
+    // {moved: idx} when exactly one row has the same words, start and end
+    // (only the row shifted); {candidates, ambiguous} when several rows do;
+    // else {candidates} of every row with the same words at other times, for
+    // the reader to choose. Never jumps on a guess.
+    function recoverSavedCue(fragment) {
+        // Only the shape cueKey writes: a row number, a dash, the fingerprint.
+        var parts = /^\d+-([0-9a-z]+)$/.exec(fragment.cue);
+        var words = parts ? parts[1] : '';
+        var same = [], exact = [];
+        if (words) {
+            state.transcript.forEach(function (line, idx) {
+                var key = cueKey(line, idx);
+                if (key.slice(key.indexOf('-') + 1) !== words) return;
+                same.push(idx);
+                var end = lineEnd(line);
+                if (line.start === fragment.start && (end === null ? null : String(end)) === fragment.end) exact.push(idx);
+            });
+        }
+        return exact.length === 1 ? {moved: exact[0]}
+            : exact.length > 1 ? {candidates: exact, ambiguous: true}
+            : {candidates: same};
     }
 
     function fragmentForLine(idx) {

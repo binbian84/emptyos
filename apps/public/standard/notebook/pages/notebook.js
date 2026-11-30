@@ -223,7 +223,15 @@ function nbLinkItem(p) {
         nbEsc(EOS.fileName(p)) + '</span></a></li>';
 }
 
-function nbRenderLinks(outgoing, error) {
+// A link to a record in another app ("nutrition: f5d57d18"), opened in that app.
+function nbRecordItem(r) {
+    var href = EOS.sameSitePath(r.href);
+    if (!href) return '';
+    return '<li><a class="nb-item" href="' + nbAttr(href) + '"><span class="nb-name" title="' + nbAttr(r.href) + '">' +
+        nbEsc(r.app + ': ' + r.id) + '</span></a></li>';
+}
+
+function nbRenderLinks(outgoing, error, records) {
     clearTimeout(NB.blTimer);
     NB.blSeq++;
     var bl = document.getElementById('nb-backlinks');
@@ -238,19 +246,20 @@ function nbRenderLinks(outgoing, error) {
         og.innerHTML = '<li class="nb-err" role="alert">' + nbEsc(error) + '</li>';
         return;
     }
-    og.innerHTML = outgoing.length ? outgoing.map(function(l) {
+    var items = outgoing.map(function(l) {
         NB.links[nbKey(l.target)] = l.paths;
         if (l.paths.length === 1) return nbLinkItem(l.paths[0]);
         var why = l.paths.length ? l.paths.length + ' notes' : 'no such note';
         return '<li class="nb-muted"><span class="' + (l.paths.length ? '' : 'nb-broken') + '">' +
             nbEsc(l.target) + '</span> — ' + why + '</li>';
-    }).join('') : '<li class="nb-muted">No links.</li>';
+    }).concat((records || []).map(nbRecordItem)).filter(Boolean);
+    og.innerHTML = items.length ? items.join('') : '<li class="nb-muted">No links.</li>';
 }
 
 async function nbLoadLinks(path) {
     var og = await EOS.apiSafe('/notebook/api/outgoing?path=' + encodeURIComponent(path));
     if (NB.path !== path) return;
-    nbRenderLinks(og.error ? null : og.links, og.error);
+    nbRenderLinks(og.error ? null : og.links, og.error, og.records);
     nbLoadBacklinks(path, 0, NB.blSeq);
 }
 

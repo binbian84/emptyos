@@ -4,6 +4,7 @@ Covers task list, focus scoring, calendar, decay tiers, tags, recurring tasks,
 plus UI workflows: add task, complete task, search filter, tab switch.
 """
 
+import re
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
@@ -283,6 +284,82 @@ class TestTaskUI:
             "file": "Inbox.md", "line": 5, "text": task["text"], "days": 7,
         }
         expect(page.get_by_text(conflict, exact=True)).to_be_visible()
+
+    @staticmethod
+    def _focus_page(new_context, base_url, toggle_reply):
+        """The task page with two Focus cards and every POST intercepted.
+
+        Payload fields as a live /task/api/focus response carries them. Returns
+        (page, cards, toggles, stray): stray collects any POST under
+        /task/api/ other than the toggle, aborted so nothing reaches the vault.
+        """
+        from playwright.sync_api import expect
+
+        page = new_context(timezone_id="Australia/Sydney").new_page()
+        page.clock.set_fixed_time(datetime(2026, 11, 30, 1, 0, tzinfo=timezone.utc))  # 12:00 in Sydney
+
+        def task(text, line, due, overdue, tier, score, file="Inbox.md"):
+            return {"text": text, "done": False, "file": file, "line": line, "due": due,
+                    "done_date": "", "overdue_days": overdue, "tier": tier, "focus_score": score,
+                    "mtime": 0.0, "actionability": "next", "task_id": "", "id_conflict": ""}
+
+        focus = [task("Pay the rent", 3, "2026-11-30", 0, "fresh", 20),
+                 task('Check the "permit" <B-2> 表 A', 7, "2026-11-19", 11, "aging", 19,
+                      file="10_Projects/shed-b2/shed-b2.md")]
+        stray = []
+        # Catch-all first: Playwright tries the route registered last first.
+        page.route("**/task/api/**", lambda r: (stray.append(r.request.url), r.abort())
+                   if r.request.method == "POST" else r.fallback())
+        page.route("**/task/api/tasks*", lambda r: r.fulfill(json=[]))
+        page.route("**/task/api/focus", lambda r: r.fulfill(json=focus))
+        toggles = []
+        page.route("**/task/api/toggle", lambda r: (toggles.append(r.request.post_data_json),
+                                                     r.fulfill(json=toggle_reply)))
+        page.goto(f"{base_url}/task/", wait_until="domcontentloaded")
+        cards = page.locator("#focus-section .focus-card")
+        expect(cards).to_have_count(2)
+        return page, cards, toggles, stray
+
+    def test_focus_cards_say_why_and_complete_from_the_card(self, new_context, base_url):
+        """Review item 11: a Focus card names its reason in words and can be ticked off.
+
+        The cards led with the bare urgency score and showed an 11-day-overdue
+        task as "Due 2026-11-19", with no way to complete it from the card.
+        """
+        from playwright.sync_api import expect
+
+        page, cards, toggles, stray = self._focus_page(new_context, base_url, {"status": "completed"})
+        expect(cards.nth(0).locator(".task-due")).to_have_text("Due today")
+        expect(cards.nth(1).locator(".task-due")).to_have_text("11d overdue")
+        expect(cards.nth(1).locator(".project-badge")).to_have_text("Shed B2")
+        # The score is a tooltip, not the first thing on the card.
+        assert "19" not in cards.nth(1).inner_text()
+        assert "Urgency score 19" in cards.nth(1).get_attribute("title")
+        expect(cards.nth(1).locator(".task-name")).to_have_text('Check the "permit" <B-2> 表 A')
+
+        # Keyboard: Enter on the focused checkbox completes, once.
+        cards.nth(1).get_by_role("button", name='Complete: Check the "permit" <B-2> 表 A').press("Enter")
+        expect(page.get_by_text("Task completed!")).to_be_visible()
+        assert toggles == [{"file": "10_Projects/shed-b2/shed-b2.md", "line": 7,
+                            "text": 'Check the "permit" <B-2> 表 A'}]
+        assert stray == []
+
+    def test_focus_card_reports_a_failed_complete(self, new_context, base_url):
+        """A refused toggle from a Focus card says so and leaves the box unticked."""
+        from playwright.sync_api import expect
+
+        page, cards, toggles, stray = self._focus_page(
+            new_context, base_url, {"error": "Task changed; refresh and try again"})
+        box = cards.nth(0).get_by_role("button", name="Complete: Pay the rent")
+        box.click()
+        expect(page.get_by_text("Failed to toggle task: Task changed; refresh and try again")).to_be_visible()
+        expect(box).not_to_have_class(re.compile(r"\bdone\b"))
+        # The 200 ms fade must not land after the failure restored the card. A
+        # real wait, then one read: a retrying not_to_have_class passes at once,
+        # before the timer fires, and set_fixed_time leaves timers on real time.
+        page.wait_for_timeout(600)
+        assert "completing" not in (cards.nth(0).get_attribute("class") or "")
+        assert len(toggles) == 1 and stray == []
 
     def test_date_buckets_and_calendar_use_sydney_days_at_dst_change(self, new_context, base_url):
         from playwright.sync_api import expect

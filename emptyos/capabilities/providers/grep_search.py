@@ -33,6 +33,8 @@ class GrepSearchProvider(Provider):
         case_insensitive: bool = True   — rg -i
         glob: str = ""                  — rg --glob <pat>
         type: str = ""                  — rg --type <name>   (e.g. 'py', 'md')
+        no_ignore: bool = False         — rg --no-ignore: read files a .gitignore leaves out
+                                          (a vault kept in git ignores whole note folders)
         context: int = 0                — rg -C <n>  (content mode only)
         limit: int = 200                — cap on result count
 
@@ -68,6 +70,7 @@ class GrepSearchProvider(Provider):
         limit: int = 200,
         patterns: list[str] | None = None,
         per_file: int = 8,
+        no_ignore: bool = False,
         **kwargs,
     ) -> list[dict]:
         search_path = path or (str(self.base_path) if self.base_path else ".")
@@ -81,6 +84,8 @@ class GrepSearchProvider(Provider):
                 cmd += ["--glob", glob]
             if type:
                 cmd += ["--type", type]
+            if no_ignore:
+                cmd.append("--no-ignore")
 
             if mode == "content":
                 # --with-filename forces the path prefix even on single-file

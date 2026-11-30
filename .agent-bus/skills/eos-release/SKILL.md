@@ -180,14 +180,14 @@ If tests fail: stop, show failures, wait for user fix. **Do not release on red t
 
 ### Phase 6: Version Bump
 
-Edit `release.toml` `[release].version` per the Phase 1 spec:
+Run `python scripts/bump_version.py <next>` with the Phase 1 version. It sets `release.toml` `[release].version` AND `pyproject.toml` `[project].version` (a static literal the build backend, hatchling, reads at build time), and checks both before writing either. Never hand-edit one file: v0.9.0-v0.9.2 shipped with `pyproject.toml` stuck at 0.8.1 that way.
 
 - `patch`: `0.1.0` → `0.1.1`
 - `minor`: `0.1.0` → `0.2.0`
 - `major`: `0.1.0` → `1.0.0`
 - `none`: skip this phase (used for re-cuts of the same version)
 
-Show the diff, confirm before saving. One-line change.
+Show the diff, confirm before running. One line in each file.
 
 ---
 
@@ -234,7 +234,7 @@ misleading:
 
 ```bash
 # Stage release.toml bump + any Phase 3 fixes
-git add release.toml <any files fixed in Phase 3/4>
+git add release.toml pyproject.toml <any files fixed in Phase 3/4>
 git commit -m "Release: v<next> (<tier> tier)"
 
 # Tag
@@ -287,7 +287,7 @@ Next:
 - **Never edit `package-release.py` mid-release** to make it pass — if it's broken, stop, fix in a separate commit, then resume the release.
 - **Never bump the version on a failed release.** If Phase 7 or 8 fails, roll back the version bump; don't ship v0.2.0 as v0.2.1 after fixing.
 - **Untiered apps don't get auto-added.** Tier curation is a deliberate choice — surface the list, let the user decide.
-- **Don't mix releases and feature work in one commit.** The release commit should contain only the `release.toml` bump (and any tiny Phase 3/4 fixes that *had* to ride along).
+- **Don't mix releases and feature work in one commit.** The release commit should contain only the `release.toml` + `pyproject.toml` bump (and any tiny Phase 3/4 fixes that *had* to ride along).
 
 ## Relationship
 

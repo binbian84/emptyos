@@ -129,6 +129,11 @@ def _scan_vault_files(self, skip_dirs: set[str]) -> list[tuple[str, float, int]]
     return out
 
 
+def _searchable(entries: dict) -> int:
+    """Entries with a sig; an empty note is tracked with none."""
+    return sum(1 for e in entries.values() if (e or {}).get("sig"))
+
+
 def _has_vector(cache: dict, sig: str) -> bool:
     """True when the cache holds a real vector for `sig`, not a failed batch's zeros."""
     vec = cache.get(sig)
@@ -140,6 +145,11 @@ def _read_changed(
 ) -> list[tuple[str, str]]:
     """(rel, text) for notes needing re-embedding. Blocking — call in a thread.
 
+    A note that reads back empty (or whitespace only) comes back as ``(rel, "")``:
+    it was read, and there is nothing to embed. The sweep records that, instead
+    of re-reading the note forever and leaving the index marked incomplete. A
+    note that fails to read is left out, so the next sweep tries it again.
+
     Raw ``read_text`` for the same reason as ``_scan_vault_files`` above — see
     that docstring before changing this to the read capability.
     """
@@ -149,8 +159,7 @@ def _read_changed(
             text = (vault / rel).read_text(encoding="utf-8", errors="ignore")
         except Exception:
             continue
-        if text.strip():
-            out.append((rel, embed_text(text, self._EMBED_TEXT_LIMIT)))
+        out.append((rel, embed_text(text, self._EMBED_TEXT_LIMIT) if text.strip() else ""))
     return out
 
 
@@ -212,7 +221,15 @@ async def _run_index_sweep(self, *, embed_budget: int = SWEEP_EMBED_BUDGET) -> d
     # from the cache so embed_many asks again, and its entry is not written, so
     # an upgraded note keeps its old, working vector until a retry succeeds.
     cache = embedder.cache
-    fresh = [(rel, text, _sig(text)) for rel, text in pairs]
+    # An empty note is recorded with its current stat and no vector: its old
+    # vector (from when it had text) stops serving, and an unchanged empty note
+    # is not re-read next sweep. It counts as handled, so it no longer keeps the
+    # index from reaching `complete`.
+    for rel, text in pairs:
+        if not text:
+            mt, sz = stat_by_rel.get(rel, (0.0, 0))
+            entries[rel] = {"m": mt, "s": sz, "sig": "", "t": EMBED_TEXT_VERSION}
+    fresh = [(rel, text, _sig(text)) for rel, text in pairs if text]
     missing = [(rel, text, sig) for rel, text, sig in fresh if not _has_vector(cache, sig)]
     to_embed = missing[:embed_budget]
     if to_embed:
@@ -225,12 +242,14 @@ async def _run_index_sweep(self, *, embed_budget: int = SWEEP_EMBED_BUDGET) -> d
             mt, sz = stat_by_rel.get(rel, (0.0, 0))
             entries[rel] = {"m": mt, "s": sz, "sig": sig, "t": EMBED_TEXT_VERSION}
 
-    complete = len(missing) <= len(to_embed) and len(todo) <= len(pairs)
+    # Complete only when every note read this sweep now has a real vector: a
+    # failed batch caches zeros, so counting attempts would report it done.
+    complete = len(todo) <= len(pairs) and all(_has_vector(cache, sig) for _, _, sig in missing)
     self._save_index_manifest(entries, complete=complete)
     report = {
         "ok": True,
         "files": len(files),
-        "indexed": len(entries),
+        "indexed": _searchable(entries),
         "changed": len(todo),
         "embedded": len(to_embed),
         "remaining": max(0, len(missing) - len(to_embed)),
@@ -310,7 +329,7 @@ async def api_embed_index_status(self, request):
     entries = manifest.get("entries") or {}
     return {
         "enabled": self._background_index_on(),
-        "indexed": len(entries),
+        "indexed": _searchable(entries),
         "complete": bool(manifest.get("complete")),
         "updated": manifest.get("updated"),
         "model": manifest.get("model", ""),

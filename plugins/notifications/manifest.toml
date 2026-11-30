@@ -17,9 +17,11 @@ tags = ["system", "messaging"]
 # is visible in the topology graph.
 #
 # `internal` because the delivery record already has a home: send() appends
-# every notification to 00_Inbox/_eos-notifications.md before emitting. A
-# reactor handler journalling this would write the same line into a second
-# vault file, so the absence of a listener is the design, not a gap.
+# every notification to the machine's notifications note before emitting
+# (00_Inbox/_eos-notifications.md unless `[plugins.notifications] vault_file`
+# names another; an empty value turns that copy off). A reactor handler
+# journalling this would write the same line into a second vault file, so the
+# absence of a listener is the design, not a gap.
 [provides.events]
 emits = ["notification:sent"]
 internal = ["notification:sent"]

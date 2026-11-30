@@ -172,6 +172,12 @@ _*.patch
 .codeboarding/
 emptyos/.codeboarding/
 
+# Session scratch at the repo root: probe scripts, screenshots, pytest output,
+# downloaded SDKs/JDKs, and a codex worktree (.cache/native-desktop-trial-worktree).
+# Reached 4.7 GB by 2026-11-30. Ignored so `git status` stays readable; prune by
+# hand, never wholesale, since a live worktree may sit inside it.
+/.cache/
+
 # Stale pytest temp cache (created under a restricted ACL; needs admin to delete)
 emptyostmppytest-cache/
 

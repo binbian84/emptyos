@@ -24,6 +24,11 @@ RECTS = """(sel) => [...document.querySelectorAll(sel)].map(el => {
 }).filter(o => o.r - o.x > 0 && o.b - o.y > 0)"""
 
 
+def _gallery_day(photos=0, videos=0, complete=True):
+    """A /media-gallery/api/day answer, every field the live route sends."""
+    return {"date": "2026-11-30", "photos": photos, "videos": videos, "complete": complete}
+
+
 def _overlaps(rows):
     out = []
     for i, a in enumerate(rows):
@@ -124,6 +129,41 @@ class TestJournalControls:
         foot = page.evaluate(RECTS, ".entry-footer")[0]
         submit = page.evaluate(RECTS, "#submit-btn")[0]
         assert abs(foot["r"] - submit["r"]) <= 2, (foot, submit)
+
+    def test_phone_composer_comes_before_the_history(self, page, base_url):
+        """Review item 8 (2026-11-30): the write box started two-thirds down a
+        phone screen, under the day's gallery and a 10-row heatmap."""
+        page.route("**/media-gallery/api/day*", lambda r: r.fulfill(json=_gallery_day(photos=3, videos=1)))
+        page.route("**/media-gallery/api/references*", lambda r: r.fulfill(json={"items": []}))
+        _open(page, base_url, "journal", PHONE, ready="#heatmap")
+        page.wait_for_selector("#gallery-day:not([hidden])", timeout=15000)
+        submit = page.evaluate(RECTS, "#submit-btn")[0]
+        # Tappable, not just on screen: nothing fixed (the FAB stack) sits on it.
+        hit = page.evaluate(
+            "([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest('#submit-btn') !== null; }",
+            [(submit["x"] + submit["r"]) / 2, (submit["y"] + submit["b"]) / 2])
+        assert hit, f"Submit is covered or off the first screen: {submit}"
+        for later in ("#gallery-day", ".heatmap-wrap"):
+            box = page.evaluate(RECTS, later)[0]
+            assert box["y"] > submit["b"], (later, box, submit)
+
+    # Shapes copied from live /media-gallery/api/day and /api/references answers.
+    @pytest.mark.parametrize("day,refs,shown", [
+        (_gallery_day(), [], False),
+        (_gallery_day(photos=2), [], True),
+        (_gallery_day(), [{"media_id": "m1", "status": "ok", "item": {"filename": "a.jpg"}}], True),
+        (_gallery_day(complete=False), [], True),  # still indexing: 0 may not be final
+    ], ids=["empty", "photos", "linked-only", "indexing"])
+    def test_gallery_card_only_when_the_day_has_media(self, page, base_url, day, refs, shown):
+        page.route("**/media-gallery/api/day*", lambda r: r.fulfill(json=day))
+        page.route("**/media-gallery/api/references*", lambda r: r.fulfill(json={"items": refs}))
+        _open(page, base_url, "journal", PHONE, ready="#entry-text")
+        # The card's markup is written before its hidden flag is decided, so
+        # this waits for the decision itself, in both directions.
+        page.wait_for_function("document.getElementById('gallery-day').innerHTML !== ''", timeout=20000)
+        assert page.locator("#gallery-day").is_visible() is shown
+        if day["photos"]:
+            assert "2 photos" in page.locator("#gallery-day").inner_text()
 
 
 @pytest.mark.interactive

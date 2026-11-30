@@ -503,8 +503,8 @@ function _renderSidebar() {
     if (typeof PortalProjects !== 'undefined') PortalProjects.render();
 
     // Apps section highlight (iframe state)
-    var hash = (location.hash || '').replace(/^#/, '');
-    var activeApp = hash.indexOf('app:') === 0 ? decodeURIComponent(hash).slice(4) : null;
+    var hash = _portalHash().replace(/^#/, '');   // portal.js; never throws on a bad escape
+    var activeApp = hash.indexOf('app:') === 0 ? hash.slice(4) : null;
     Object.keys(APP_LABELS).forEach(function(appId) {
         var link = document.getElementById('side-link-' + appId);
         if (!link) return;

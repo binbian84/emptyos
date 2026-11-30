@@ -703,6 +703,7 @@ class PublishApp(BaseApp):
     _new_posts_since_deploy = _deploy._new_posts_since_deploy
     _chatbot_refresh_after_deploy = _deploy._chatbot_refresh_after_deploy
     _run_git = _deploy._run_git
+    _unpushed_commit = _deploy._unpushed_commit
     _resolve_static_source = _deploy._resolve_static_source
     _validate_static_mirror_source = _deploy._validate_static_mirror_source
     _ensure_static_mirror_clone = _deploy._ensure_static_mirror_clone

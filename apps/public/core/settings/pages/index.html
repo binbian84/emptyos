@@ -410,6 +410,62 @@ function filterSettings() {
         hits ? (hits + ' match' + (hits === 1 ? '' : 'es')) : 'no matches';
 }
 
+// --- Applio (voice conversion) on demand ---
+// Applio no longer starts at login; this row starts it from any device that
+// reaches EmptyOS. The section stays hidden when the plugin is not loaded.
+var _applioPoll = null;
+// stopped is deliberately unmapped: it falls through to the neutral badge.
+var APPLIO_STATUS_MAP = {running: 'active', starting: 'draft', stuck: 'fail'};
+
+function applioUrl(port) {
+    return location.protocol + '//' + location.hostname + ':' + port + '/';
+}
+
+async function loadApplio() {
+    var wrap = document.getElementById('applio-wrap');
+    var box = document.getElementById('applio-section');
+    if (!wrap || !box) return;
+    var s = await EOS.apiSafe('/settings/api/applio');
+    // No plugin, or a deployment that refuses operator routes: nothing to show.
+    if (!s || !s.ok) { wrap.hidden = true; return; }
+    wrap.hidden = false;
+    var label = {running: 'Running', starting: 'Starting…', stopped: 'Stopped', stuck: 'Not answering'}[s.state] || s.state;
+    var action = '';
+    if (!s.installed && s.state === 'stopped') {
+        action = '<span class="setting-key">Not installed</span>';
+    } else if (s.state === 'stopped') {
+        action = '<button class="s-tiny-btn" id="applio-start" onclick="applioAction(\'start\')">Start</button>';
+    } else if (s.owned) {
+        action = '<button class="s-tiny-btn" id="applio-stop" onclick="applioAction(\'stop\')">Stop</button>';
+    }
+    var open = s.state === 'running'
+        ? ' <a class="s-tiny-btn" id="applio-open" href="' + escAttr(applioUrl(s.port)) + '" target="_blank" rel="noopener">Open</a>'
+        : '';
+    var hint = {
+        starting: 'Loading; this takes under a minute.',
+        stuck: 'Started, but its page never answered on port ' + s.port + '. See applio.log in the Applio folder, then Stop.',
+        running: s.owned
+            ? 'Stop it when you are done to free the memory.'
+            : 'Not started from this page, so it can only be closed on the PC.',
+    }[s.state] || 'Starts only when asked, so it uses no memory until you need it.';
+    box.innerHTML =
+        '<div class="setting-row">' +
+            '<div><div class="setting-label">Applio ' + EOS_UI.statusBadge(label, s.state, APPLIO_STATUS_MAP) + '</div>' +
+            '<div class="setting-key">' + esc(hint) + '</div></div>' +
+            '<div>' + action + open + '</div>' +
+        '</div>';
+    clearTimeout(_applioPoll);
+    if (s.state === 'starting') _applioPoll = setTimeout(loadApplio, 3000);
+}
+
+async function applioAction(verb) {
+    var btn = document.getElementById('applio-' + verb);
+    if (btn) btn.disabled = true;
+    var r = await EOS.apiSafe('/settings/api/applio/' + verb, {method: 'POST'});
+    if (r && r.error) EOS_UI.toast(r.error, false);
+    loadApplio();
+}
+
 async function loadNetwork() {
     try {
         var n = await EOS.api('/settings/api/network');
@@ -691,6 +747,7 @@ async function loadSettings() {
         }).join('');
         document.getElementById('system-content').innerHTML =
             '<div class="section"><div class="section-hdr"><span class="section-icon">&#127760;</span><span class="section-name">Network</span></div><div class="setting-group" id="network-section"><div class="setting-row"><div class="setting-label" style="color:var(--text-muted)">Loading...</div></div></div></div>' +
+            '<div class="section" id="applio-wrap" hidden><div class="section-hdr"><span class="section-icon">🎙</span><span class="section-name">Voice conversion</span></div><div class="setting-group" id="applio-section"></div></div>' +
             '<div class="section"><div class="section-hdr"><span class="section-icon">⚡</span><span class="section-name">Capabilities</span></div><div class="setting-group">' + capRows + '</div></div>' +
             '<div class="section"><div class="section-hdr"><span class="section-icon">🔌</span><span class="section-name">Plugins</span></div><div class="setting-group">' +
             (sys.plugins || []).map(function(p) { return '<div class="setting-row"><div class="setting-label">' + p + '</div></div>'; }).join('') +
@@ -698,6 +755,7 @@ async function loadSettings() {
             '<div class="section"><div class="section-hdr"><span class="section-icon">📂</span><span class="section-name">Vault</span></div><div class="setting-group"><div class="setting-row"><div class="setting-label">' + esc(sys.vault_path || '') + '</div></div></div></div>';
 
         loadNetwork();
+        loadApplio();
         loadProduct();
         applyDeepLink();
         refreshGalleryConnectionStatus();

@@ -2,7 +2,7 @@
 
 # EmptyOS Apps
 
-> 76 apps · 28 plugins · 16 capabilities · release v0.9.2.
+> 76 apps · 28 plugins · 16 capabilities · release v0.9.3.
 >
 > The apps that ship in a public EmptyOS release (the `core`, `standard` and `englishos` tiers).
 
@@ -67,7 +67,7 @@ self-generated docs. This catalog is regenerated from manifests by
 | **life** | one day timeline composed from journal, worklog, and expense. Owns no data; member apps contribute items via [[contributes.life.timeline]] | — |
 | **markitup** | Visual review of a captured surface. Point it at a website — a client's or one of our own — and it captures the views worth reviewing, writes tagged comments against real page elements, and pins each one to the exact region it is about. The daemon page is the working artifact; PDF and markdown are exports | think, browse, write |
 | **music-library** | Browse, play, and edit songs in your vault, and generate AI lyrics | read, write, search, think |
-| **notebook** | browse folders, open any note at its own URL, follow links in and out | read, write |
+| **notebook** | browse folders, open any note at its own URL, follow links in and out | read, write, search |
 | **pdf-reader** | Read any PDF in the vault full-screen, highlight and annotate it, and keep every annotation in one companion note | read, write |
 | **people** | Manage people, relationships, workload, capacity, birthdays, and interaction history | read, write, search, think |
 | **portal** | one composer with switchable backend modes (Rooms multi-participant chat / Assistant vault Q&A / Agent tool-loop / Code workspace), plus capability verbs (Capture / Find / Learn) across apps, a sidebar that organises threads into Rooms with shared instructions, pinned threads, and day + session navigation | — |

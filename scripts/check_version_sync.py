@@ -1,10 +1,10 @@
 """Flag a `pyproject.toml` version that has drifted from `release.toml`.
 
 `release.toml` is the single source of truth — `package-release.py` stamps it
-into every `MANIFEST.json`, `release-public.py` tags with it, and the product
-About panel shows it to the user. `pyproject.toml` has to be a literal (setuptools
-reads it at build time, before any of our code runs), so it cannot derive the
-value and must be bumped alongside.
+into every `MANIFEST.json`, `release-public.py` refuses a tag that differs from
+it, and the product About panel shows it to the user. `pyproject.toml` declares a
+static version, which the build backend (hatchling) reads at build time, so it
+must be bumped alongside (`scripts/bump_version.py` does both).
 
 `tests/test_unit_package_release.py::TestVersionIsOneNumber` has asserted this
 since the three-way fragmentation was collapsed — but nothing ran it on the
@@ -17,6 +17,12 @@ that the assertion never ran where the bump happens.
 So this is the same assertion, moved to where it fires: preflight's `always` and
 `release` scopes, gating. The pytest test now delegates here, so there is one
 implementation rather than two that can disagree.
+
+That was still not where the release runs. Preflight is run by hand and
+`release-public.py` runs no preflight row, so v0.9.0-v0.9.2 drifted again (the
+skill's bump step staged `release.toml` alone). Since then `release-public.py`
+calls `findings()` itself before its scans (`verify_version_sync`), and the bump
+is a script, `scripts/bump_version.py`, that writes both files.
 
 Exit code = number of drifted files (0 = in sync). Silent on a healthy tree.
 """

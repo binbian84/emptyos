@@ -199,3 +199,18 @@ export function loadStatic(relPath, extra = {}) {
   }
   return ctx;
 }
+
+/**
+ * The shipped link rules from eos.js (EOS.safeHref, EOS.sameSitePath), for a
+ * test whose sandbox stubs EOS with an inert proxy: a stub there would return
+ * a truthy object and pass every link, so the real rule is handed in instead.
+ * They resolve against the shim's location, http://localhost/.
+ */
+export function eosLinkRules() {
+  const { EOS } = loadStatic("emptyos/web/static/eos.js", {
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    setTimeout: () => 0,
+    setInterval: () => 0,
+  });
+  return { safeHref: EOS.safeHref, sameSitePath: EOS.sameSitePath };
+}

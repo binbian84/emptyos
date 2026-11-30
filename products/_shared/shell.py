@@ -71,6 +71,7 @@ from .shell_core import (
     HealthWatch,
     clamp_quick_height,
     close_action,
+    ime_check_text,
     ime_generation,
     ime_replacement,
     ime_review_marks,
@@ -96,6 +97,7 @@ from .shell_core import (
     start_url,
     state_dir,
     tray_menu,
+    zh_findings,
 )
 
 SHELL_VERSION = "0.1.0"
@@ -333,11 +335,33 @@ class AttachShell:
         def stop_live_ime_review(generation: int) -> bool:
             return shell.stop_live_ime_review(generation)
 
+        def check_chinese(text: str) -> list:
+            return shell.check_chinese(text)
+
         if role == "quick":
             return (shell_info, hide, open_main, set_quick_height, take_ime_selection, apply_ime_selection,
                     mark_ime_selection, start_live_ime_review, next_live_ime_check, answer_live_ime_check,
-                    stop_live_ime_review)
+                    stop_live_ime_review, check_chinese)
         return shell_info, start_daemon
+
+    def check_chinese(self, text: object) -> list:
+        """Same-pinyin slips in Quick's draft, from the IME engine (以经 →
+        已经): ``[{start, end, original, replacement}]`` with UTF-16 offsets,
+        shown as suggestions beside the English review. Empty when the text is
+        not checkable or the IME is not installed or running. The text travels
+        only to the IME's broker on stdin and the same-user pipe."""
+        if sys.platform != "win32" or not ime_check_text(text):
+            return []
+        import subprocess
+
+        executable = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "EmptyOS IME" / "eos-ime-settings.exe"
+        try:
+            result = subprocess.run([str(executable), "--check-chinese"], input=text.encode("utf-8"),
+                                    capture_output=True, timeout=4, check=True,
+                                    creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError, subprocess.SubprocessError):
+            return []
+        return zh_findings(result.stdout, text)
 
     # -- views -----------------------------------------------------------------
     def _load(self, url: str) -> None:

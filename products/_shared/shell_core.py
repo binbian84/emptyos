@@ -226,14 +226,15 @@ def is_data_url_for(uri: object, html: str | None) -> bool:
 _LIVE_REVIEW = frozenset({"start_live_ime_review", "next_live_ime_check", "answer_live_ime_check", "stop_live_ime_review"})
 BRIDGE_NAMES = frozenset({"shell_info", "start_daemon",
                           "hide", "open_main", "set_quick_height", "take_ime_selection", "apply_ime_selection",
-                          "mark_ime_selection"}) | _LIVE_REVIEW
+                          "mark_ime_selection", "check_chinese"}) | _LIVE_REVIEW
 #: Only the offline splash may ask for a daemon start.
 _SPLASH_ONLY = frozenset({"start_daemon"})
 #: Only the quick-entry window may drive the quick-entry window. The two windows
 #: are the same origin, so a page cannot be told apart by its URL — the caller is
 #: identified by which webview posted the message (``window_uid``), which is
 #: WebView2's own bookkeeping and not something a page can set.
-_IME_REVIEW = frozenset({"take_ime_selection", "apply_ime_selection", "mark_ime_selection"}) | _LIVE_REVIEW
+_IME_REVIEW = frozenset({"take_ime_selection", "apply_ime_selection", "mark_ime_selection",
+                         "check_chinese"}) | _LIVE_REVIEW
 _QUICK_ONLY = frozenset({"hide", "open_main", "set_quick_height"}) | _IME_REVIEW
 #: pywebview's own call ids are ``Math.random()`` digits or 11 base-36 chars. The
 #: id is interpolated into a script pywebview evaluates, so anything else is refused.
@@ -270,6 +271,8 @@ def bridge_args(name: object, params: object) -> tuple | None:
         return (args[0],) if len(args) == 1 and ime_generation(args[0]) else None
     if name == "apply_ime_selection":
         return tuple(args) if len(args) == 2 and ime_generation(args[0]) and ime_replacement(args[1]) else None
+    if name == "check_chinese":
+        return (args[0],) if len(args) == 1 and ime_check_text(args[0]) else None
     if name == "mark_ime_selection":
         return tuple(args) if len(args) == 2 and ime_generation(args[0]) and ime_review_marks(args[1]) else None
     if name == "start_live_ime_review":
@@ -308,6 +311,56 @@ def ime_replacement(value: object) -> bool:
                 and not re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ufffc]", value))
     except UnicodeError:
         return False
+
+
+def ime_check_text(value: object) -> bool:
+    """Text Quick may send for a Chinese check: like a replacement, but
+    several paragraphs at once, so line breaks and tabs are allowed."""
+    if not isinstance(value, str) or not value.strip() or len(value) > 4000:
+        return False
+    try:
+        return (len(value.encode("utf-16-le")) <= 8000
+                and not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029\ufffc]", value))
+    except UnicodeError:
+        return False
+
+
+# A replacement the engine may suggest: one CJK ideograph, as zh_check
+# counts them.
+_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0003134f]")
+
+
+def zh_findings(raw: bytes, text: str) -> list[dict]:
+    """The broker's Chinese-check output for ``text``: one
+    ``start<TAB>end<TAB>original<TAB>replacement`` line per finding, UTF-16
+    offsets. A line that does not fit the text drops the whole answer: a
+    suggestion shown at the wrong place is worse than none."""
+    try:
+        # Not splitlines(): it also breaks on U+2028 and other separators.
+        lines = raw.decode("utf-8").split("\n")
+    except UnicodeDecodeError:
+        return []
+    units = text.encode("utf-16-le")
+    out = []
+    after = 0
+    for line in filter(None, lines):
+        fields = line.split("\t")
+        # isascii(): "²".isdigit() is True. The length cap keeps int() inside
+        # Python's digit limit; an offset here has at most 4 digits.
+        if len(fields) != 4 or not all(f.isascii() and f.isdigit() and len(f) <= 6 for f in fields[:2]):
+            return []
+        start, end, original, replacement = int(fields[0]), int(fields[1]), fields[2], fields[3]
+        try:
+            # Strict: a span that cuts a surrogate pair is not a character.
+            spanned = units[start * 2:end * 2].decode("utf-16-le")
+        except UnicodeDecodeError:
+            return []
+        if (len(original) != 1 or len(replacement) != 1 or not after <= start < end <= len(units) // 2
+                or spanned != original or replacement == original or not _HAN.fullmatch(replacement)):
+            return []
+        after = end
+        out.append({"start": start, "end": end, "original": original, "replacement": replacement})
+    return out
 
 
 def ime_review_marks(value: object, *, empty: bool = False) -> bool:

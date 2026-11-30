@@ -10,9 +10,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadStatic } from "./shim.mjs";
+import { eosLinkRules, loadStatic } from "./shim.mjs";
 
+// The real link rule: renderMarkdown asks EOS.safeHref and fails closed
+// without it, which would let every link test below pass vacuously.
 const EOS = {
+  safeHref: eosLinkRules().safeHref,
   vaultPath: "",
   normPath: (p) => String(p || "").replace(/\\/g, "/"),
   escPath(p) { return this.normPath(p).replace(/'/g, "\\'"); },

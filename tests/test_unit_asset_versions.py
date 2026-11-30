@@ -33,6 +33,17 @@ def test_stamps_own_pages_js_and_css(tmp_path):
     assert f"/myapp/pages/app.css?v={css_v}" in out
 
 
+def test_stamps_own_pages_module_script(tmp_path):
+    # An ES module page script (`.mjs`) goes stale in a cache exactly like
+    # `.js`, so it gets the same stamp.
+    pages = _make_pages(tmp_path)
+    (pages / "app.mjs").write_text("export {};", encoding="utf-8")
+    mjs_v = int((pages / "app.mjs").stat().st_mtime)
+    html = '<script type="module" src="/myapp/pages/app.mjs"></script>'
+    out = _inject_asset_versions(html, "/myapp", pages)
+    assert f'src="/myapp/pages/app.mjs?v={mjs_v}"' in out
+
+
 def test_nested_asset_resolved_by_relative_path(tmp_path):
     pages = _make_pages(tmp_path)
     child_v = int((pages / "nested" / "child.js").stat().st_mtime)

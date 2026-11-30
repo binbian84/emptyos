@@ -42,17 +42,6 @@ if TYPE_CHECKING:
     from emptyos.kernel import Kernel
 
 
-def _theme_scheme(stylesheet: str, tid: str) -> str:
-    """``dark`` when theme.css declares ``color-scheme: dark`` in ``.theme-<tid>``.
-
-    The login page repeats it so the browser's own controls (autofill, the
-    caret) match the theme. Read from the stylesheet, not inferred, so the two
-    cannot disagree; a theme that declares nothing is light, the browser default.
-    """
-    m = re.search(r"^\.theme-" + re.escape(tid) + r"\s*\{(.*?)^\}", stylesheet, re.S | re.M)
-    return "dark" if m and re.search(r"color-scheme:\s*dark", m.group(1)) else "light"
-
-
 def register_presentation_middleware(server: FastAPI, kernel: Kernel) -> None:
     """Presentation-mode response scrubber (moved verbatim from create_server)."""
     # --- Presentation-mode response scrubber ---
@@ -530,15 +519,22 @@ def register_auth(server: FastAPI, kernel: Kernel):
         stylesheet = theme_tokens.load()
         root_tokens = theme_tokens.parse_root(stylesheet)
         themes = theme_tokens.parse_themes(stylesheet)
+        # Repeated per theme so the browser's own controls (autofill, the caret)
+        # match it; read from theme.css, so the two cannot disagree.
+        schemes = theme_tokens.theme_schemes(stylesheet)
 
         def _declarations(tokens: dict) -> str:
             return ";".join(f"--{name}:{value}" for name, value in tokens.items())
 
         # :root carries the shared tokens and eos's; a theme class on <html> overrides only
         # its own, so each block repeats nothing :root already says.
-        login_theme_css = ":root{" + _declarations({**root_tokens, **themes.get("eos", {})})             + f";color-scheme:{_theme_scheme(stylesheet, 'eos')}}}" + "".join(
-            f".theme-{tid}{{{_declarations(tokens)};color-scheme:{_theme_scheme(stylesheet, tid)}}}"
-            for tid, tokens in themes.items() if tid != "eos"
+        login_theme_css = (
+            ":root{" + _declarations({**root_tokens, **themes.get("eos", {})})
+            + f";color-scheme:{schemes.get('eos', 'light')}}}"
+            + "".join(
+                f".theme-{tid}{{{_declarations(tokens)};color-scheme:{schemes.get(tid, 'light')}}}"
+                for tid, tokens in themes.items() if tid != "eos"
+            )
         )
         _LOGIN_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><title>EmptyOS — Login</title>

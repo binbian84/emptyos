@@ -116,10 +116,14 @@ class _Embedder:
             self.cache[sig] = [0.0, 0.0] if self.fail else [1.0, 0.5]
 
 
-def _sweep(tmp_path, notes, entries, *, cache=None, fail=False, budget=None):
-    """One sweep over `notes` ({name: text}); `entries(stats)` builds the manifest."""
+def _sweep(tmp_path, notes, entries, *, cache=None, fail=False, budget=None, write=True):
+    """One sweep over `notes` ({name: text}); `entries(stats)` builds the manifest.
+
+    ``write=False`` sweeps the files as they already are, so a second sweep sees
+    the same mtime as the first."""
     for name, text in notes.items():
-        (tmp_path / name).write_text(text, encoding="utf-8")
+        if write:
+            (tmp_path / name).write_text(text, encoding="utf-8")
     stats = {name: (tmp_path / name).stat() for name in notes}
     files = [(name, st.st_mtime, st.st_size) for name, st in stats.items()]
     saved = {}
@@ -219,3 +223,70 @@ class TestSweepUpgradesOldText:
 def _entry_fields(path):
     st = path.stat()
     return {"m": st.st_mtime, "s": st.st_size}
+
+
+class TestEmptyNote:
+    """A note emptied after it was embedded (live case: a 0-byte worklog since
+    2026-08-18) used to be re-read every sweep, dropped, and so kept the index
+    `complete: False` forever while its old vector went on serving."""
+
+    def test_read_changed_reports_an_empty_note_as_read(self, tmp_path):
+        (tmp_path / "e.md").write_text("", encoding="utf-8")
+        (tmp_path / "w.md").write_text("  \n\t\n", encoding="utf-8")
+        app = _fake_app(tmp_path)
+        assert app._read_changed(tmp_path, ["e.md", "w.md"], 10) == [("e.md", ""), ("w.md", "")]
+
+    def test_emptied_note_drops_its_old_vector_and_completes(self, tmp_path):
+        report, saved, emb = _sweep(
+            tmp_path, {"e.md": "", "n.md": NOTE},
+            lambda st: {"e.md": {"m": 1.0, "s": 999, "sig": "old-text", "t": VERSION},
+                        "n.md": _entry(st["n.md"], "cur", VERSION)},
+        )
+        assert saved["entries"]["e.md"] == {**_entry_fields(tmp_path / "e.md"), "sig": "", "t": VERSION}
+        assert emb.embedded == []
+        assert report["complete"] is True and saved["complete"] is True
+        assert report["indexed"] == 1          # the empty note is tracked, not searchable
+
+    def test_new_empty_note_settles_in_one_sweep(self, tmp_path):
+        # The common case: an empty note that was never embedded and has no entry.
+        report, saved, emb = _sweep(tmp_path, {"e.md": ""}, lambda st: {})
+        assert saved["entries"]["e.md"] == {**_entry_fields(tmp_path / "e.md"), "sig": "", "t": VERSION}
+        assert report["complete"] is True
+        first = dict(saved["entries"])
+        report2, _saved2, _emb2 = _sweep(tmp_path, {"e.md": ""}, lambda st: first, write=False)
+        assert report2["changed"] == 0 and report2["complete"] is True
+
+    def test_failed_batch_does_not_report_complete(self, tmp_path):
+        report, saved, emb = _sweep(tmp_path, {"n.md": NOTE}, lambda st: {}, fail=True)
+        assert "n.md" not in saved["entries"]
+        assert report["complete"] is False and saved["complete"] is False
+
+    def test_note_refilled_after_being_empty_is_embedded(self, tmp_path):
+        report, saved, emb = _sweep(
+            tmp_path, {"e.md": NOTE},
+            lambda st: {"e.md": {"m": 1.0, "s": 0, "sig": "", "t": VERSION}},
+        )
+        assert emb.embedded == [BODY]
+        assert saved["entries"]["e.md"]["sig"] == indexer._sig(BODY)
+
+    def test_unreadable_note_still_keeps_the_index_incomplete(self, tmp_path, monkeypatch):
+        # A failed read is not "empty": the next sweep must try it again.
+        real = indexer.Path.read_text
+
+        def flaky(self, *a, **k):
+            if self.name == "bad.md":
+                raise OSError("locked")
+            return real(self, *a, **k)
+
+        monkeypatch.setattr(indexer.Path, "read_text", flaky)
+        report, saved, emb = _sweep(tmp_path, {"bad.md": NOTE}, lambda st: {})
+        assert "bad.md" not in saved["entries"] and report["complete"] is False
+
+    def test_status_counts_only_searchable_entries(self):
+        app = types.SimpleNamespace(
+            _background_index_on=lambda: True,
+            _load_index_manifest=lambda: {"complete": True, "entries": {
+                "a.md": {"sig": "x"}, "e.md": {"sig": ""}}},
+        )
+        out = asyncio.run(indexer.api_embed_index_status(app, None))
+        assert out["indexed"] == 1 and out["complete"] is True

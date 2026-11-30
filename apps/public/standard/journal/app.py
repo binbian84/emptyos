@@ -27,7 +27,7 @@ from . import milestones as _milestones
 from . import panels as _panels
 from . import reflection as _reflection
 from . import related as _related
-from .parser import AUTHOR_MARKER, MOOD_EMOJI, extract_section, parse_entries, replace_section
+from .parser import AUTHOR_MARKER, MOOD_EMOJI, entry_preview, extract_section, parse_entries, replace_section
 
 
 class JournalApp(BaseApp):
@@ -665,7 +665,7 @@ class JournalApp(BaseApp):
                     "entries": len(entries),
                     "mood": dominant,
                     "emoji": MOOD_EMOJI.get(dominant, ""),
-                    "preview": preview[:120],
+                    "preview": entry_preview(preview),
                 }
             )
         return results

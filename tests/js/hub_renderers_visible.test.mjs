@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { loadStatic, makeWindow, REPO_ROOT } from "./shim.mjs";
+import { eosLinkRules, loadStatic, makeWindow, REPO_ROOT } from "./shim.mjs";
 
 // The bundle expects `esc` / `escAttr` as window globals (eos.js installs
 // them); the shipped EOS_UI.escAttr is the same four replacements. `esc` is
@@ -20,8 +20,8 @@ import { loadStatic, makeWindow, REPO_ROOT } from "./shim.mjs";
 const comps = loadStatic("emptyos/web/static/eos-components.js");
 const esc = (s) => s == null ? "" : String(s).replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const inert = () => new Proxy({}, { get: () => () => ({}) });
-const win = makeWindow({ esc, escAttr: comps.EOS_UI.escAttr, EOS_UI: inert(), EOS: inert(), URLSearchParams });
+const inert = (real = {}) => new Proxy(real, { get: (t, k) => (k in t ? t[k] : () => ({})) });
+const win = makeWindow({ esc, escAttr: comps.EOS_UI.escAttr, EOS_UI: inert(), EOS: inert(eosLinkRules()), URLSearchParams });
 vm.createContext(win);
 vm.runInContext(fs.readFileSync(path.join(REPO_ROOT, "emptyos/web/static/eos-hub-renderers.js"), "utf8"), win,
   { filename: "eos-hub-renderers.js" });
@@ -97,7 +97,8 @@ test("today lane: overdue / due-today / journal chips + task rows, into the host
   assert.match(e.innerHTML, /1 due today</);
   assert.match(e.innerHTML, /not journaled</);
   assert.match(e.innerHTML, /3-day streak</);
-  assert.match(e.innerHTML, /hub-today-task" href="\/task\/">Write &lt;b&gt;</);
+  // A task title is the user's own text, so it carries the redaction class (5c564cba6).
+  assert.match(e.innerHTML, /hub-today-task eos-redact-text" href="\/task\/">Write &lt;b&gt;</);
   const empty = el();
   R.lanes.today(empty, null);
   assert.equal(empty.innerHTML, "");
@@ -108,8 +109,8 @@ test("next lane: greeting optional, so portal's eyebrow can carry it", () => {
   const withGreet = el();
   R.lanes.next(withGreet, d);
   assert.match(withGreet.innerHTML, /hub-greeting">Good evening</);
-  assert.match(withGreet.innerHTML, /hub-next-title">Close the day</);
-  assert.match(withGreet.innerHTML, /Suggested because: 3 overdue/);
+  assert.match(withGreet.innerHTML, /hub-next-title eos-redact-text">Close the day</);
+  assert.match(withGreet.innerHTML, /Suggested because: <span class="eos-redact-text">3 overdue<\/span>/);
   const noGreet = el();
   R.lanes.next(noGreet, d, { greeting: false });
   assert.doesNotMatch(noGreet.innerHTML, /hub-greeting/);
@@ -122,10 +123,10 @@ test("next lane: greeting optional, so portal's eyebrow can carry it", () => {
 test("now lane and continue lane render rows; continue strips the .md and the folder", () => {
   const now = el();
   R.lanes.now(now, [{ time: "14:00", title: "Standup" }]);
-  assert.match(now.innerHTML, /hub-now-time">14:00<\/span><span class="hub-now-title">Standup</);
+  assert.match(now.innerHTML, /hub-now-time">14:00<\/span><span class="hub-now-title eos-redact-text">Standup</);
   const cont = el();
   R.lanes.continueNotes(cont, [{ path: "50_Journal\\2026-10-03.md" }]);
-  assert.match(cont.innerHTML, /hub-cont-name">2026-10-03</);
+  assert.match(cont.innerHTML, /hub-cont-name eos-redact-text">2026-10-03</);
   const none = el();
   R.lanes.continueNotes(none, "not a list");
   assert.equal(none.innerHTML, "");

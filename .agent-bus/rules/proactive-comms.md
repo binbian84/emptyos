@@ -87,7 +87,7 @@ async-atomicity trap in `.claude/rules/dev-gotchas.md`).
 | Channel | Where it lands | Default? |
 |---|---|---|
 | `voice` | `proactive:announce` → the hands-free overlay's voice queue; heard only while the overlay is open | yes |
-| `notify` | the `notifications` service — the vault inbox, plus Telegram when a bot token and chat id are set (its own `[plugins.notifications]`, else the `telegram` plugin's — the fallback is skipped on a sandbox, dogfood, lab-host or demo daemon, so one texts only if it has its own `[plugins.notifications]` chat id). The Telegram send is not reported back: a rejected message is only logged, and the nudge still counts as delivered | yes |
+| `notify` | the `notifications` service — the vault inbox (`00_Inbox/_eos-notifications.md`, or the note `[plugins.notifications] vault_file` names; an empty value writes none), plus Telegram when a bot token and chat id are set (its own `[plugins.notifications]`, else the `telegram` plugin's — the fallback is skipped on a sandbox, dogfood, lab-host or demo daemon, so one texts only if it has its own `[plugins.notifications]` chat id). The Telegram send is not reported back: a rejected message is only logged, and the nudge still counts as delivered | yes |
 | `companion` | `proactive:companion` → the page-assistant rail (`page-assistant.js`), which subscribes only when `feature.companion-proactive.enabled` is on; while the rail is closed the nudge waits behind a badge | opt-in |
 
 Pass `channels=[...]` to override; unknown names are dropped.

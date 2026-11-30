@@ -789,3 +789,48 @@ class TestRecoveryVerdictIsActuallyWired:
         bodies = [ast.dump(ast.Module(body=g.body, type_ignores=[])) for g in guards]
         assert any("Continue" in b for b in bodies), (
             "the guard does not `continue` — execution falls through to the kill")
+
+
+class _RecordingPopen:
+    """Fake Popen: records creationflags, raises the queued errors first."""
+
+    def __init__(self, errors=()):
+        self.flags: list = []
+        self.errors = list(errors)
+
+    def __call__(self, cmd, **kw):
+        self.flags.append(kw.get("creationflags"))
+        if self.errors:
+            raise self.errors.pop(0)
+
+        class _P:
+            pid = 4242
+        return _P()
+
+
+def _access_denied():
+    e = OSError("Access is denied")
+    e.winerror = 5
+    return e
+
+
+@pytest.mark.parametrize("errors,expect", [
+    ([], [0x8 | 0x200 | 0x01000000]),
+    ([_access_denied()], [0x8 | 0x200 | 0x01000000, 0x8 | 0x200]),
+])
+def test_respawn_breaks_away_from_the_watchdogs_job(dw, monkeypatch, errors, expect):
+    """A respawn left inside the watchdog's job (the Scheduled Task's, or the
+    terminal's) dies with that job; a job that refuses breakaway still gets a
+    detached daemon rather than none."""
+    fake = _RecordingPopen(errors)
+    monkeypatch.setattr(dw.sys, "platform", "win32")
+    monkeypatch.setattr(dw.subprocess, "Popen", fake)
+    assert dw.start_daemon_detached(["python", "-m", "emptyos", "start"]) == 4242
+    assert fake.flags == expect
+
+
+def test_respawn_does_not_retry_other_start_failures(dw, monkeypatch):
+    fake = _RecordingPopen([FileNotFoundError("no python")])
+    monkeypatch.setattr(dw.sys, "platform", "win32")
+    monkeypatch.setattr(dw.subprocess, "Popen", fake)
+    assert dw.start_daemon_detached(["python"]) is None and len(fake.flags) == 1

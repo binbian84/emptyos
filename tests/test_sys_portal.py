@@ -724,6 +724,33 @@ class TestPortalEmbeddedApps:
             "window.innerHeight - document.getElementById('main').getBoundingClientRect().bottom")
         assert abs(gap) <= 1, f"agent's main pane stops {gap}px short of the frame bottom"
 
+    @pytest.mark.parametrize("crafted", ["%2Fexample.invalid", "%2F%2Fexample.invalid", "..%2F..%2Fapi%2Fhealth"])
+    def test_a_crafted_app_id_never_reaches_the_frame(self, page, base_url, crafted):
+        """`#app:` + "/example.invalid" made the frame src "//example.invalid/":
+        another site inside the portal shell. Only a slug id opens the pane."""
+        outside = []
+        page.route("**/*", lambda r: (outside.append(r.request.url), r.abort())
+                   if "127.0.0.1" not in r.request.url and "localhost" not in r.request.url
+                   else r.fallback())
+        page.goto(base_url + f"/portal/#app:{crafted}", wait_until="domcontentloaded", timeout=15000)
+        page.wait_for_function("typeof _onHashChange === 'function'", timeout=15000)
+        # Route now, rather than wait for the boot's own pass behind five
+        # sidebar fetches: the hero shows by default, so waiting proves nothing.
+        page.evaluate("_onHashChange()")
+        frame_src = "document.getElementById('portal-iframe-frame').getAttribute('src')"
+        assert page.evaluate(frame_src) == "about:blank"
+        assert not page.locator("#portal-iframe-pane.open").count()
+        assert not [u for u in outside if "example.invalid" in u], outside
+        # The same route still opens a real app, so the refusal is the guard's.
+        page.evaluate("location.hash = '#app:task'")
+        page.wait_for_function(f"{frame_src} === '/task/?embed=1'", timeout=10000)
+
+    def test_a_malformed_hash_does_not_break_routing(self, page, base_url):
+        page.goto(base_url + "/portal/#app:%E0", wait_until="domcontentloaded", timeout=15000)
+        page.wait_for_function("typeof _onHashChange === 'function'", timeout=15000)
+        page.evaluate("_onHashChange()")  # threw URIError before
+        assert page.locator("#portal-hero").is_visible()
+
     def test_the_same_app_opened_directly_keeps_its_nav(self, page, base_url, app_list):
         if "task" not in _app_ids(app_list):
             pytest.skip("task app not installed")
